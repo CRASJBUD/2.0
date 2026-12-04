@@ -177,16 +177,14 @@ const Login = (() => {
     }
   }
 
-  // ---------- início (esboço) ----------
+  // ---------- depois de entrar: o cabeçalho e as telas (app.js) ----------
   function mostraApp() {
     const u = ctx.usuario;
     $('telaLogin').classList.add('hide');
     $('telaApp').classList.remove('hide');
-    $('oNome').textContent = String(u.nome || '').split(' ')[0];
     $('quem').textContent = u.nome + ' · ' + u.perfil + (u.nivel !== 'NORMAL' ? ' · ' + u.nivel : '');
-    const hoje = String(ctx.hoje || '').split('-').reverse().join('/');
-    $('oInfo').textContent = 'Hoje: ' + hoje + ' · Funções: ' + ((u.funcoes && u.funcoes.length) ? u.funcoes.join(', ') : 'nenhuma');
     $('selTema').value = temaGuardado();
+    App.abrir(ctx);
   }
   async function aoMudarTema() {
     const t = $('selTema').value;
@@ -208,6 +206,7 @@ const Login = (() => {
     $('bEsqueci').addEventListener('click', abreEsqueci);
     $('bVoltar').addEventListener('click', () => voltaLogin(''));
     $('selTema').addEventListener('change', aoMudarTema);
+    $('bSenha').addEventListener('click', () => Conta.trocarSenha());
     document.querySelectorAll('[data-sair]').forEach(b => b.addEventListener('click', sair));
     // Botão "mostrar/esconder" a senha.
     document.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => {

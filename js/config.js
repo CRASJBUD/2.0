@@ -6,9 +6,9 @@
    ===================================================================================== */
 const CFG = {
   // Supabase → Project Settings → API (ou "Data API"): "Project URL".
-  SUPABASE_URL: 'https://ikfgbqfrucnyvhwecctb.supabase.co',
+  SUPABASE_URL: 'https://COLE-AQUI-O-ID-DO-PROJETO.supabase.co',
   // Supabase → Project Settings → API Keys: a "Publishable key" (começa com sb_publishable_).
-  SUPABASE_CHAVE_PUBLICA: 'sb_publishable_0DowATEmiikT_K-iGvcspg_L8bklOYR',
+  SUPABASE_CHAVE_PUBLICA: 'COLE-AQUI-A-CHAVE-PUBLICA',
   // Endereço /exec do ajudante (Apps Script). Vazio = "esqueci a senha" mostra "fale com o Adm".
   AJUDANTE_URL: '',
   // Domínio das contas técnicas (tem que ser igual ao public.dominio_conta() do 02-usuarios.sql).

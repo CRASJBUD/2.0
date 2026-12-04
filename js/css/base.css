@@ -1,0 +1,129 @@
+/* =====================================================================================
+   base.css — aparência do sistema novo. Tirado do estilo de hoje (NOVO-SISTEMA/aparencia/estilo-atual.css):
+   mesmas cores, mesmos cantos arredondados, mesmos botões. Cada tela nova acrescenta o próprio CSS
+   num arquivo separado; aqui fica só o que todas usam.
+   ===================================================================================== */
+
+/* Cores do tema claro (padrão). Os outros temas (temas.css) só trocam estas variáveis. */
+:root{--bg:#f5f5f7;--card:#fff;--tx:#1d1d1f;--mut:#86868b;--pri:#4f8fe6;--pri2:#2f6fc7;--soft:#eef4fd;--bd:#e6e8ee;--ok:#3aa76d;--err:#d64545;--inp:#f3f4f7;--nav:#eef0f4;--sh:0 1px 2px rgba(0,0,0,.04),0 6px 22px rgba(30,40,70,.06)}
+
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased}
+.hide{display:none!important}
+h2{margin:0 0 10px;font-size:21px;font-weight:700;letter-spacing:-.01em}
+h3{margin:14px 0 8px;font-size:16px;font-weight:700}
+.mut{color:var(--mut)}
+
+/* Cabeçalho (depois do login) */
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 20px;background:rgba(255,255,255,.78);-webkit-backdrop-filter:saturate(180%) blur(18px);backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+header b{font-size:18px}header small{color:var(--mut);display:block}
+.topoEsq{display:flex;align-items:center;gap:12px}
+.topoDir{display:flex;align-items:center;gap:8px}
+
+/* Botões (iguais aos de hoje) */
+button{font:inherit;font-weight:600;min-height:46px;padding:9px 18px;border:0;border-radius:12px;background:var(--pri);color:#fff;cursor:pointer;transition:background .15s,transform .05s}
+button:hover{background:var(--pri2)}button:active{transform:scale(.985)}button:disabled{opacity:.45;cursor:not-allowed}
+button.sec{background:var(--nav);color:var(--pri2)}button.sec:hover{background:#e3e7ee}
+button.ok{background:var(--ok)}button.ok:hover{background:#2f9060}
+button.sm{min-height:38px;padding:4px 13px;font-size:15px}
+button.lnk{background:none;color:var(--mut);min-height:36px;font-weight:500}button.lnk:hover{background:none;color:var(--pri2);text-decoration:underline}
+button.dang{background:var(--err)}button.dang:hover{background:#b93636}
+
+/* Campos */
+input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid transparent;border-radius:12px;background:var(--inp);color:var(--tx);margin:4px 0 10px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 4px rgba(79,143,230,.2);background:#fff}
+label{font-weight:600;color:#55585f;font-size:14.5px}
+select.peq{width:auto;margin:0;padding:7px 10px;font-size:15px}
+
+/* Cartão */
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:20px;margin-bottom:16px;box-shadow:var(--sh)}
+
+/* Mensagens */
+.msg{border-radius:12px;padding:10px 12px;margin:6px 0 10px;font-size:15px}
+.msg.err{background:#fdecec;color:#a52a2a}
+.msg.ok{background:#e8f6ee;color:#23774b}
+.msg.info{background:var(--soft);color:var(--pri2)}
+
+/* ===== Tela de login ===== */
+#telaLogin{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px}
+.caixaLogin{width:100%;max-width:400px}
+.caixaLogin .card{padding:28px 26px}
+.caixaLogin .marcaLogin{display:flex;justify-content:center;margin:0 0 18px}
+.caixaLogin button.cheio{width:100%;margin-top:4px}
+.caixaLogin .rodape{display:flex;justify-content:center;margin-top:6px}
+.caixaLogin .versao{text-align:center;font-size:12px;color:var(--mut);margin-top:10px}
+.senhaLinha{position:relative}
+.senhaLinha input{padding-right:84px}
+.senhaLinha .ver{position:absolute;right:6px;top:10px;min-height:32px;padding:2px 10px;font-size:14px;background:none;color:var(--pri2)}
+.senhaLinha .ver:hover{background:var(--soft)}
+
+/* ===== Início (esboço) ===== */
+main{max-width:900px;margin:0 auto;padding:20px 16px}
+
+/* ===== Barra de abas (igual à de hoje) ===== */
+.nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;background:#e9eaee;padding:4px;border-radius:14px;position:sticky;top:66px;z-index:4}
+.nav button{flex:1 1 auto;min-width:0;padding-left:10px;padding-right:10px;white-space:nowrap;background:transparent;color:#55585f;min-height:40px}
+.nav button:hover{background:#dfe1e7}.nav button.on{background:#fff;color:var(--tx);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+html.t-sepia .nav,html.t-rose .nav,html.t-descanso .nav{background:var(--nav)}
+
+/* ===== Janela (modal), aviso (toast), selos, grades — iguais aos de hoje ===== */
+.modal{position:fixed;inset:0;background:rgba(20,25,40,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.mbox{background:var(--card);border-radius:22px;padding:22px;max-width:520px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.mbox.lg{max-width:860px}
+.aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:95;max-width:92vw;padding:12px 22px;border-radius:16px;color:#fff;font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+.aviso.ok{background:#2f9060}.aviso.err{background:#c24040}
+.tg{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;background:#eef0f4;color:#4b4f58;margin:0 3px 3px 0}
+.tg.az{background:var(--soft);color:var(--pri2)}.tg.vd{background:#e2f4ec;color:#1f7a55}.tg.am{background:#fff3cd;color:#8a6100}.tg.vm{background:#fdecec;color:#a52a2a}.tg.ro{background:#f1e8fa;color:#6a3a96}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.g2 .s2{grid-column:1/-1}
+@media(max-width:760px){.g2{grid-template-columns:1fr}}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row.fim{justify-content:flex-end;margin-top:12px}.row .cresce{flex:1;min-width:160px}
+label.cb{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--tx);margin:8px 0;cursor:pointer}
+label.cb input{width:auto;margin:0}
+.dica{font-size:13px;color:var(--mut);margin:-6px 0 8px}
+.cbs{display:flex;flex-wrap:wrap;gap:0 16px}
+
+/* ===== Listas (usuários, configurações) ===== */
+.lin{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--bd)}
+.lin:last-child{border-bottom:0}
+.lin .txt{flex:1;min-width:0}
+.lin .txt b{display:block}
+.lin .txt small{color:var(--mut)}
+.lin.apagado{opacity:.55}
+.subnav{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.subnav button{min-height:36px;padding:4px 14px;background:var(--soft);color:var(--pri2)}
+.subnav button.on{background:var(--pri);color:#fff}
+
+/* ===== Barra fina de carregamento no topo (igual à de hoje) ===== */
+#carreg{position:fixed;top:0;left:0;right:0;height:3px;overflow:hidden;z-index:100;pointer-events:none}
+#carreg:after{content:"";position:absolute;top:0;width:40%;height:100%;background:var(--pri);animation:carreg 1.1s ease-in-out infinite}
+@keyframes carreg{0%{left:-40%}100%{left:100%}}
+
+/* Celular: tudo cabe na largura, sem rolagem para o lado */
+@media (max-width:600px){
+  header{padding:8px 12px}
+  .caixaLogin .card{padding:22px 18px}
+}
+
+/* ===================================================================================
+   MARCA DO CRAS (telhado + 7 pessoas) — igual a de hoje (aparencia/marca-e-temas.html).
+   O desenho é feito pelo js/marca.js; aqui ficam as animações.
+   =================================================================================== */
+.cmarca{display:inline-flex;flex-direction:column;align-items:center;line-height:1}
+.cmarca svg{width:var(--w,120px);height:auto;overflow:visible}
+.cmarca .teto{fill:none;stroke:#1d1d1f;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0}
+.cmarca .p{transform-box:fill-box;transform-origin:50% 100%}
+.cmarca .nm{font:900 calc(var(--w,120px)*.3)/1 system-ui,sans-serif;letter-spacing:.02em;color:#1d1d1f;margin-top:4px}
+.cmarca .lc{font:800 calc(var(--w,120px)*.095)/1.2 system-ui,sans-serif;color:#e3262d;letter-spacing:.04em}
+/* entrada: o telhado se desenha, as pessoas sobem uma a uma, o nome aparece */
+.cmarca.cm-intro .teto{stroke-dashoffset:1;animation:cm-teto .8s cubic-bezier(.2,.7,.2,1) forwards}
+.cmarca.cm-intro .p{animation:cm-sobe .55s cubic-bezier(.2,.8,.3,1.3) both;animation-delay:calc(.45s + var(--i)*.09s)}
+.cmarca.cm-intro .nm,.cmarca.cm-intro .lc{animation:cm-in .6s ease 1.1s both}
+/* carregando: as pessoas fazem uma "onda" e o telhado pisca */
+.cmarca.cm-load .p{animation:cm-onda 1.3s ease-in-out infinite;animation-delay:calc(var(--i)*.11s)}
+.cmarca.cm-load .teto{animation:cm-pisca 1.3s ease-in-out infinite}
+@keyframes cm-teto{to{stroke-dashoffset:0}}
+@keyframes cm-sobe{from{transform:scaleY(0);opacity:0}to{transform:none;opacity:1}}
+@keyframes cm-in{from{opacity:0;transform:translateY(6px);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+@keyframes cm-onda{0%,60%,100%{transform:none}30%{transform:translateY(-14%)}}
+@keyframes cm-pisca{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.cmarca *{animation:none!important;stroke-dashoffset:0!important}}

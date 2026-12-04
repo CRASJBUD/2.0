@@ -1,0 +1,14 @@
+/* =====================================================================================
+   temas.css — os temas de hoje. A classe vai no <html> (ex.: <html class="t-sepia">).
+   Os temas coloridos só trocam as variáveis de base.css.
+   O ESCURO é diferente: inverte a página inteira (é o jeito de hoje) e "desinverte" a marca e as imagens,
+   para as cores do logo continuarem certas.
+   ===================================================================================== */
+
+html.t-sepia{--bg:#f1e7d0;--card:#fbf4e4;--tx:#4b3a2a;--mut:#8a7356;--pri:#a0522d;--pri2:#7d3d1f;--soft:#f2e2c4;--bd:#e3d3b2;--inp:#f7eedb;--nav:#eadcbd;background:#f1e7d0}
+html.t-rose{--bg:#faf4ed;--card:#fffaf3;--tx:#575279;--mut:#797593;--pri:#b4637a;--pri2:#907aa9;--soft:#f2e9e1;--bd:#dfdad9;--inp:#f4ede8;--nav:#f2e9e1;background:#faf4ed}
+html.t-descanso{--bg:#efebd4;--card:#fdf6e3;--tx:#5c6a72;--mut:#829181;--pri:#35a77c;--pri2:#2b8a66;--soft:#e5ecd0;--bd:#e0dcc7;--inp:#f4f0d9;--nav:#e6e2cc;background:#efebd4}
+html.t-sepia header,html.t-rose header,html.t-descanso header{background:var(--card)}
+
+html.dark{filter:invert(.9) hue-rotate(180deg);background:#fff}
+html.dark .cmarca svg,html.dark img,html.dark canvas,html.dark video{filter:invert(1) hue-rotate(180deg)}

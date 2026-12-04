@@ -10,7 +10,7 @@ const CFG = {
   // Supabase → Project Settings → API Keys: a "Publishable key" (começa com sb_publishable_).
   SUPABASE_CHAVE_PUBLICA: 'sb_publishable_0DowATEmiikT_K-iGvcspg_L8bklOYR',
   // Endereço /exec do ajudante (Apps Script). Vazio = "esqueci a senha" mostra "fale com o Adm".
-  AJUDANTE_URL: '',
+  AJUDANTE_URL: 'https://script.google.com/macros/s/AKfycbw7dJEEBGiG6mFVwhGUM14hTqTUHVRtoOLcLAEt5xXEDZra5IiM1gVeo7jG7sd74Wox/exec',
   // Domínio das contas técnicas (tem que ser igual ao public.dominio_conta() do 02-usuarios.sql).
   DOMINIO_CONTA: '@cras-jb.invalid',
   // Bloqueio só na tela depois de muitos erros de senha (combinado com o Irving: o limite de verdade é o do Supabase).

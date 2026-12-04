@@ -92,26 +92,9 @@ body.drawer::after{content:'';position:fixed;inset:0;background:rgba(20,30,60,.1
 .emat .txt{flex:1;min-width:0}.emat .txt b{display:block;font-size:14.5px}
 .emat .txt small{color:var(--mut)}
 
-/* ---------- triagem e atendimento (ficha no conteúdo) ---------- */
+/* ---------- triagem (ficha no conteúdo) ---------- */
 .ficha{max-width:720px;margin:0 auto}
 .ficha .cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
 .ficha .cab h2{margin:0;flex:1;min-width:200px}
 .ficha h3{margin:16px 0 8px}
-.slot{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}
-.slot .sg{flex:1;min-width:0}
-.slot select{margin:0}
-.slot .num{flex:none;font-weight:700;color:var(--mut);padding-top:14px;min-width:22px}
-.destino{background:var(--soft);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:2px 0 10px}
-.destino .row input{margin-bottom:6px}
 .obsBox{margin-top:6px}
-.cbs{display:flex;flex-wrap:wrap;gap:0 16px}
-label.cb{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--tx);margin:8px 0;cursor:pointer}
-label.cb input{width:auto;margin:0}
-.finBar{position:sticky;bottom:0;z-index:3;background:var(--card);border:1px solid var(--bd);
-  border-radius:16px;padding:12px;margin-top:16px;box-shadow:0 -6px 18px rgba(20,30,60,.12)}
-.finBar .acs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.finBar .acs button{flex:1;min-width:130px}
-.dica{font-size:13px;color:var(--mut);margin:-6px 0 8px}
-.buscaResult{max-height:220px;overflow:auto;border:1px solid var(--bd);border-radius:12px;margin-top:4px}
-.buscaResult .lin{padding:8px 10px;cursor:pointer}
-.buscaResult .lin:hover,.buscaResult .lin.sel{background:var(--soft)}

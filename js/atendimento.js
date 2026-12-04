@@ -1,45 +1,59 @@
 /* =====================================================================================
-   atendimento.js — a aba "Atendimento": a ficha de quem estou atendendo.
-   Mostra os atendimentos abertos meus (meus_atendimentos), cada um com:
-     • nome e CPF (corrigíveis enquanto aberto);
-     • os 4 campos de demanda (G..J) + as demandas "só observação", com os dados de cada
-       destino (certidão, DSF, Unipessoal, entrega de certidão);
-     • a descrição (com rascunho no navegador por 12 h);
-     • Finalizar · Encaminhar · Devolver · Orientação.
-   Quem decide se pode gravar é o banco (07-fila.sql); aqui a tela só monta o pedido.
+   atendimento.js — a aba "Atendimento": a ficha de quem estou atendendo, igual à de hoje.
+   Estrutura e classes copiadas do sistema atual (aparencia/ORIGINAL-fila-triagem-atendimento.md):
+     • card 1: nome/CPF (✏️ edita na própria linha) + descrição (recolhível);
+     • card 2: os 4 slots de demanda (a demanda seguinte só aparece depois de escolher a anterior);
+     • card 3: barra fixa com Encaminhar para + Finalizar/Encaminhar · Desistir · Orientação.
+   Cada chamada antiga virou BD.rpc (veja a tabela "de → para" do guia). A pessoa é achada pelo id.
+   Deixado de fora (partes futuras): formulários em PDF, alertas, histórico, reunião, ICOM, Dia.
    ===================================================================================== */
 const Atendimento = (() => {
   const e = App.esc;
-  const $ = id => document.getElementById(id);
+  const $ = id => document.getElementById(id);   // atenção: id SEM "#"
 
   let el = null;
   let meus = [];        // meus_atendimentos().itens
   let ativo = null;     // o atendimento aberto agora
-  let demandas = [];    // lista de demandas (do tipo do atendimento)
-  let classes = [];     // classificações (para encaminhar)
+  let demandas = [];    // tabela demandas (todas as ativas)
+  let classes = [];     // classificações "que ficam na fila" (para encaminhar)
+  let estado = null;    // rascunho em memória: { dem:[4 ids], ex:[4 dados], desc, enc }
+  let certs = {};       // resultado da busca de certidões (id → certidão)
 
   // ---------- rascunho (12 h) ----------
   const RASC = 12 * 3600000;
   function rascChave(id) { return 'cras_rasc_atd_' + id; }
   function rascLer(id) {
     try {
-      const o = JSON.parse(localStorage.getItem(rascChave(id)) || '{}');
-      if (o._em && Date.now() - o._em > RASC) { localStorage.removeItem(rascChave(id)); return {}; }
+      const o = JSON.parse(localStorage.getItem(rascChave(id)) || 'null');
+      if (!o || Date.now() - (o.t || 0) > RASC) { localStorage.removeItem(rascChave(id)); return null; }
       return o;
-    } catch (e) { return {}; }
+    } catch (e2) { return null; }
   }
-  function rascGravar(id, o) {
-    try { o._em = Date.now(); localStorage.setItem(rascChave(id), JSON.stringify(o)); } catch (e) { }
+  function rascGravar() {
+    if (!ativo || !estado) return;
+    try { localStorage.setItem(rascChave(ativo.id), JSON.stringify({ t: Date.now(), dem: estado.dem, ex: estado.ex, desc: estado.desc, enc: estado.enc })); } catch (e2) { }
   }
-  function rascApagar(id) { try { localStorage.removeItem(rascChave(id)); } catch (e) { } }
+  function rascApagar(id) { try { localStorage.removeItem(rascChave(id)); } catch (e2) { } }
+  function carregarEstado(a) {
+    const o = rascLer(a.id);
+    estado = o ? {
+      dem: (o.dem || [null, null, null, null]).slice(0, 4),
+      ex: o.ex || [{}, {}, {}, {}],
+      desc: o.desc || '',
+      enc: o.enc || ''
+    } : { dem: [null, null, null, null], ex: [{}, {}, {}, {}], desc: '', enc: '' };
+    // garante 4 posições
+    while (estado.dem.length < 4) estado.dem.push(null);
+    while (estado.ex.length < 4) estado.ex.push({});
+  }
 
   // ---------- utilidades ----------
   function soDigitos(s) { return String(s || '').replace(/\D/g, ''); }
-  function cpfMascara(s) {
-    s = soDigitos(s);
-    return s.length === 11 ? s.slice(0, 3) + '.' + s.slice(3, 6) + '.' + s.slice(6, 9) + '-' + s.slice(9) : s;
-  }
+  function maskCpf(v) { const d = soDigitos(v).slice(0, 11); return d.length > 9 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/, '$1.$2.$3-$4') : d.length > 6 ? d.replace(/(\d{3})(\d{3})(\d{1,3})/, '$1.$2.$3') : d.length > 3 ? d.replace(/(\d{3})(\d{1,3})/, '$1.$2') : d; }
+  function maskTel(v) { const d = soDigitos(v).slice(0, 11); return d.length > 10 ? d.replace(/(\d{2})(\d{5})(\d{1,4})/, '($1) $2-$3') : d.length > 6 ? d.replace(/(\d{2})(\d{4})(\d{1,4})/, '($1) $2-$3') : d.length > 2 ? d.replace(/(\d{2})(\d{1,5})/, '($1) $2') : d; }
+  function maskData(v) { const d = soDigitos(v).slice(0, 8); return d.length > 4 ? d.replace(/(\d{2})(\d{2})(\d{1,4})/, '$1/$2/$3') : d.length > 2 ? d.replace(/(\d{2})(\d{1,2})/, '$1/$2') : d; }
   function debounce(fn, ms) { let t = null; return function () { const a = arguments; clearTimeout(t); t = setTimeout(() => fn.apply(null, a), ms); }; }
+  const gravarDepois = debounce(rascGravar, 500);
 
   // ---------- carregar ----------
   async function abrir(elemento, ctx, d) {
@@ -47,8 +61,7 @@ const Atendimento = (() => {
     const r = await App.tarefa(() => BD.rpc('meus_atendimentos'));
     meus = (r && r.itens) || [];
     if (!meus.length) {
-      el.innerHTML = '<div class="card"><h2>Atendimento</h2><p class="mut">Você não está atendendo ninguém agora.</p>' +
-        '<p>Use a fila à esquerda: clique em <b>Atender</b> num cartão para começar.</p></div>';
+      el.innerHTML = '<div class="card"><h2>Atendimento</h2><p class="sub">Toque em uma pessoa da fila para abrir a triagem e o atendimento.</p></div>';
       return;
     }
     demandas = await Fila.demandas().catch(() => []);
@@ -61,339 +74,313 @@ const Atendimento = (() => {
     if (!el || !meus.length) return;
     const tabs = meus.map(a =>
       '<button type="button" data-tab="' + e(a.id) + '"' + (a.id === ativo.id ? ' class="on"' : '') + '>' + e(a.nome) + '</button>').join('');
-    el.innerHTML = '<div class="ficha"><div class="cab"><h2>Atendimento</h2></div>' +
+    el.innerHTML = '<div class="ficha">' +
       (meus.length > 1 ? '<div class="subnav" style="margin:0 0 12px">' + tabs + '</div>' : '') +
       '<div id="atdFicha"></div></div>';
-    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { ativo = meus.find(x => x.id === b.dataset.tab); desenhar(); });
+    // Antes de trocar de pessoa, grava o rascunho na hora: o salvamento normal espera 0,5 s,
+    // e quem trocasse de aba logo depois de digitar perdia o finalzinho.
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { rascGravar(); ativo = meus.find(x => x.id === b.dataset.tab); desenhar(); });
     desenhaFicha();
   }
 
+  // Quais demandas aparecem para escolher (regra do guia): todas, menos as "só técnico"
+  // quando o atendimento não é psicossocial. O "tipo" NÃO filtra: o técnico também escolhe
+  // certidão/Unipessoal, e o administrativo escolhe VISITA DOMICILIAR.
+  function podeVer(d, a) { return d.ativa && !d.automatica && (!d.so_tecnico || a.tipo === 'PSICO'); }
+  function demandaPorId(id) { return demandas.find(x => x.id === id); }
+
+  // A demanda seguinte só aparece depois de escolher a anterior (ou se já tiver valor).
+  function slotVis(i) { return i === 0 || !!(estado.dem[i - 1] || estado.dem[i]); }
+
+  // ---------- ficha ----------
   function desenhaFicha() {
-    const a = ativo, r = rascLer(a.id);
+    const a = ativo;
+    carregarEstado(a);
     const alvo = $('atdFicha');
-    const normais = demandas.filter(d => podeVer(d, a) && !d.so_observacao);
-    const soObs = demandas.filter(d => podeVer(d, a) && d.so_observacao);
-    const slots = r.slots || [null, null, null, null];
-    const soObsSel = r.soObs || [];
-    const soObsDados = r.soObsDados || {};
 
     alvo.innerHTML =
       '<div class="card">' +
-      '<div class="row" style="align-items:flex-start">' +
-      '<div class="cresce"><b style="font-size:20px">' + e(a.nome) + '</b>' +
-      '<div class="mut" style="font-size:14px">' + (a.cpf ? e(cpfMascara(a.cpf)) : 'sem CPF') +
-      ' · ' + e(a.tipo === 'PSICO' ? 'psicossocial' : 'administrativo') +
-      (a.numero ? ' · nº ' + e(a.numero) : '') + ' · chegou ' + e(horaDe(a.entrada)) + '</div></div>' +
-      '<button type="button" class="sec sm" id="atdCorrige">Corrigir dados</button></div>' +
-      '<hr style="border:0;border-top:1px solid var(--bd);margin:12px 0">' +
+      '<div class="row idL"><div style="flex:1;min-width:0"><b class="atN">' + e(a.nome) + '</b>' +
+      '<div class="sub">' + (a.cpf ? e(maskCpf(a.cpf)) : 'sem CPF') + ' · ' + e(a.tipo === 'PSICO' ? 'Psicossocial' : 'Administrativo') +
+      (a.ordem ? ' · etapa ' + e(a.ordem) : '') + '</div></div>' +
+      '<button type="button" class="ghost sm" id="idEdBt" title="Editar nome e CPF" aria-label="Editar nome e CPF">✏️</button></div>' +
+      '<div class="row hide" id="idEd" style="margin-top:8px;flex-wrap:wrap">' +
+      '<input id="anome" value="' + e(a.nome) + '" style="flex:2 1 220px;margin:0" aria-label="Nome">' +
+      '<input id="acpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="' + e(a.cpf || '') + '" style="flex:1 1 150px;margin:0" aria-label="CPF">' +
+      '<button type="button" class="ok sm" style="flex:0 0 auto" id="idSalvar" title="Salvar nome e CPF">💾 Salvar</button></div>' +
+      // Observação da triagem (só leitura): o que a recepção escreveu. No puxar, o banco guarda ela em "descricao";
+      // ao finalizar, ela entra no começo da coluna L sozinha (uma vez só), então não precisa copiar para cá.
+      (a.descricao ? '<div class="sub" style="margin-top:8px;white-space:pre-wrap"><b>Observação da triagem:</b> ' + e(a.descricao) + '</div>' : '') +
+      '<div class="linhaD"><details class="alD" id="descD"><summary><b>Descrição</b> <span id="descSum" class="sub">' + descSum() + '</span></summary>' +
+      '<textarea id="desc" rows="3" maxlength="1500" placeholder="Vai para a coluna L do registro ao finalizar ou encaminhar">' + e(estado.desc || '') + '</textarea></details></div></div>' +
 
-      '<h3>Demandas</h3>' +
-      '<div class="dica">Escolha até 4 (campos do REGISTRO). As "só observação" vão na descrição e não contam nesse limite.</div>' +
-      '<div id="atdSlots"></div>' +
-      (soObs.length ? '<h3>Também marcado (só observação)</h3><div class="cbs" id="atdSoObs"></div>' : '') +
+      '<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0 0 6px;flex:1">Demandas</h3></div>' +
+      [0, 1, 2, 3].map(i => '<div class="slot' + (slotVis(i) ? '' : ' hide') + '" id="slot' + i + '">' + slotHtml(i) + '</div>').join('') + '</div>' +
 
-      '<h3>Descrição</h3><textarea id="atdDesc" rows="4" placeholder="O que foi feito, orientações…">' + e(r.descricao || a.descricao || '') + '</textarea></div>' +
-      '<div class="finBar"><div class="row">' +
-      '<label for="atdEncClass" style="margin:0">Encaminhar para</label>' +
-      '<select id="atdEncClass" class="cresce" style="margin:0">' + classes.map(c => '<option value="' + c.id + '"' + (r.encClass === c.id ? ' selected' : '') + '>' + e(c.nome) + '</option>').join('') + '</select></div>' +
-      '<div class="acs">' +
-      '<button type="button" id="atdFim">Finalizar</button>' +
-      '<button type="button" class="sec" id="atdEnc">Encaminhar</button>' +
-      '<button type="button" class="sec" id="atdOrient">Orientação</button>' +
-      '<button type="button" class="dang" id="atdDev">Devolver</button></div></div>';
+      '<div class="card finBar">' +
+      '<div class="row encL"><label for="est">Encaminhar para</label><select id="est">' +
+      '<option value="">Não encaminhar</option>' + classes.map(c => '<option value="' + c.id + '"' + (Number(estado.enc) === c.id ? ' selected' : '') + '>' + e(c.nome) + '</option>').join('') +
+      '</select></div>' +
+      '<div class="acs"><button id="bFin" class="ok">' + (estado.enc ? 'Encaminhar' : 'Finalizar') + '</button>' +
+      '<button type="button" class="vermelho" id="bLib" title="Devolve a pessoa à fila sem finalizar">Desistir</button>' +
+      '<button type="button" class="amarelo" id="bOri" title="Era só orientação: fecha como ORIENTAÇÕES TRIAGEM">Orientação</button></div></div>';
 
-    $('atdCorrige').onclick = () => corrige(a);
-    // slots de demanda
-    const caixaSlots = $('atdSlots');
-    for (let k = 0; k < 4; k++) {
-      const sel = slots[k];
-      caixaSlots.insertAdjacentHTML('beforeend',
-        '<div class="slot"><span class="num">' + ['G', 'H', 'I', 'J'][k] + '</span>' +
-        '<div class="sg"><select id="atdSlot' + k + '" data-k="' + k + '"><option value="">— vazio —</option>' +
-        normais.map(d => {
-          const escolhidoEmOutro = slots.some((s, j) => j !== k && s === d.id);
-          return '<option value="' + d.id + '"' + (sel === d.id ? ' selected' : '') +
-            (escolhidoEmOutro && d.destino !== 'CERT' ? ' disabled' : '') + '>' + e(d.nome) + '</option>';
-        }).join('') + '</select>' +
-        '<div class="destino hide" id="atdDest' + k + '"></div></div></div>');
-      $('atdSlot' + k).addEventListener('change', () => { aoSlot(k); });
-    }
-    for (let k = 0; k < 4; k++) pintaDestino(k);
-    // só observação
-    if (soObs.length) {
-      const repetiveis = soObs.filter(d => d.formulario === 'EXCPES' || d.formulario === 'EXCFAM');
-      const simples = soObs.filter(d => d.formulario !== 'EXCPES' && d.formulario !== 'EXCFAM');
-      let html = '';
-      if (simples.length) {
-        html += simples.map(d =>
-          '<label class="cb"><input type="checkbox" data-sobs="' + d.id + '"' + (soObsSel.indexOf(d.id) >= 0 ? ' checked' : '') + '> ' + e(d.nome) + '</label>').join('');
+    // --- ligações (por id, uma vez por desenho) ---
+    $('idEdBt').onclick = () => $('idEd').classList.toggle('hide');
+    $('acpf').addEventListener('input', ev => { ev.target.value = maskCpf(ev.target.value); });
+    $('idSalvar').onclick = () => salvarId();
+    $('desc').addEventListener('input', () => { estado.desc = $('desc').value; $('descSum').textContent = descSum(); gravarDepois(); });
+    $('est').addEventListener('change', () => { estado.enc = $('est').value; $('bFin').textContent = $('est').value ? 'Encaminhar' : 'Finalizar'; gravarDepois(); });
+    $('bFin').onclick = () => finalizar();
+    $('bLib').onclick = () => liberar();
+    $('bOri').onclick = () => orientar();
+
+    // --- slots: um ouvinte só, delegado no cartão (os slots são redesenhados sozinhos) ---
+    alvo.addEventListener('change', ev => {
+      const sel = ev.target.closest('select[data-i]');
+      if (sel && !sel.dataset.k) { setDem(Number(sel.dataset.i), sel.value); return; }
+      if (ev.target.dataset && ev.target.dataset.k !== undefined) campoMudou(ev.target);
+    });
+    alvo.addEventListener('input', ev => {
+      if (ev.target.dataset && ev.target.dataset.k !== undefined) campoMudou(ev.target);
+    });
+    alvo.addEventListener('click', ev => {
+      const bBusca = ev.target.closest('[data-cebusca]');
+      if (bBusca) { certExBusca(Number(bBusca.dataset.cebusca)); return; }
+      const bOk = ev.target.closest('[data-ceok]');
+      if (bOk) { certExOk(Number(bOk.dataset.ceok), Number(bOk.dataset.i)); return; }
+      const bAba = ev.target.closest('[data-uniaba]');
+      if (bAba) { uniAba(Number(bAba.dataset.uniaba), bAba.dataset.aba); return; }
+    });
+    alvo.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        const b = ev.target.closest('[data-ceq]');
+        if (b) { ev.preventDefault(); certExBusca(Number(b.dataset.ceq)); }
       }
-      if (repetiveis.length) {
-        html += repetiveis.map(d => {
-          const n = soObsSel.filter(x => x === d.id).length;
-          return '<div class="row" style="align-items:center;gap:8px;margin:4px 0"><span style="flex:1">' + e(d.nome) + '</span>' +
-            '<button type="button" class="sec sm" data-sobsmenos="' + d.id + '" title="Uma a menos">−</button>' +
-            '<b data-sobsn="' + d.id + '" style="min-width:22px;text-align:center">' + n + '</b>' +
-            '<button type="button" class="sec sm" data-sobsmais="' + d.id + '" title="Mais uma">+</button></div>';
-        }).join('');
-      }
-      $('atdSoObs').innerHTML = html;
-      $('atdSoObs').querySelectorAll('[data-sobs]').forEach(cb => cb.addEventListener('change', aoSoObs));
-      $('atdSoObs').querySelectorAll('[data-sobsmais]').forEach(b => b.addEventListener('click', () => sobsMudar(Number(b.dataset.sobsmais), +1)));
-      $('atdSoObs').querySelectorAll('[data-sobsmenos]').forEach(b => b.addEventListener('click', () => sobsMudar(Number(b.dataset.sobsmenos), -1)));
-      // entrega de certidão: busca
-      const entrega = soObs.find(d => d.destino === 'ENTREGA_CERT');
-      if (entrega) {
-        const marcado = soObsSel.indexOf(entrega.id) >= 0;
-        const ed = soObsDados[entrega.id] || {};
-        certEscolhida = ed.certidao_id || null;
-        $('atdSoObs').insertAdjacentHTML('beforeend',
-          '<div id="atdEntrega" class="destino' + (marcado ? '' : ' hide') + '" style="grid-column:1/-1">' +
-          '<div class="row"><select id="atdCertCampo" style="max-width:160px;margin:0"><option value="B">Quem pediu</option><option value="C">De quem é</option></select>' +
-          '<input id="atdCertBusca" class="cresce" placeholder="Buscar certidão…" style="margin:0"></div>' +
-          '<div class="buscaResult" id="atdCertRes"></div>' +
-          '<label for="atdEntregue">Entregue para</label><input id="atdEntregue" value="' + e(ed.entregue_para || '') + '"></div>');
-        $('atdCertBusca').addEventListener('input', debounce(buscaCertidao, 350));
-        $('atdCertCampo').addEventListener('change', buscaCertidao);
-      }
-    }
-    // descrição
-    $('atdDesc').addEventListener('input', debounce(gravarRasc, 500));
-    $('atdEncClass').addEventListener('change', gravarRasc);
-    $('atdFim').onclick = () => acao('registrar');
-    $('atdEnc').onclick = () => acao('encaminhar');
-    $('atdOrient').onclick = () => acao('orientar');
-    $('atdDev').onclick = () => acao('devolver');
-  }
-
-  // Quais demandas aparecem para escolher. A regra é a do banco (atd_registrar_comp_):
-  // só as "só técnico" ficam de fora quando o atendimento não é psicossocial. O "tipo" da demanda
-  // NÃO filtra: o técnico também escolhe certidão/Unipessoal, e o administrativo escolhe VISITA DOMICILIAR.
-  function podeVer(d, a) {
-    return d.ativa && !d.automatica && (!d.so_tecnico || a.tipo === 'PSICO');
-  }
-
-  // ---------- destino (dados extras de cada demanda) ----------
-  function demandaPorId(id) { return demandas.find(d => d.id === id); }
-  function pintaDestino(k) {
-    const caixa = $('atdDest' + k);
-    if (!caixa) return;
-    const id = Number($('atdSlot' + k).value);
-    const d = demandaPorId(id);
-    const r = rascLer(ativo.id);
-    const dado = (r.slotDados && r.slotDados[k]) || {};
-    caixa.classList.toggle('hide', !d || !d.destino);
-    if (!d || !d.destino) { caixa.innerHTML = ''; return; }
-    if (d.destino === 'CERT') {
-      caixa.innerHTML = '<div class="row"><input id="atdD' + k + 'Quem" placeholder="De quem é a certidão" value="' + e(dado.de_quem || '') + '" style="margin:0">' +
-        '<input id="atdD' + k + 'Tel" placeholder="Telefone" value="' + e(dado.telefone || '') + '" style="margin:0">' +
-        '<input id="atdD' + k + 'Cid" placeholder="Cidade" value="' + e(dado.cidade || '') + '" style="margin:0"></div>';
-    } else if (d.destino === 'UNI') {
-      caixa.innerHTML =
-        '<label for="atdD' + k + 'Aba">Cadastro</label><select id="atdD' + k + 'Aba" style="margin:0 0 6px">' +
-        '<option value="UNIPESSOAL"' + (dado.aba !== 'AVERIGUAÇÃO' ? ' selected' : '') + '>UNIPESSOAL</option>' +
-        '<option value="AVERIGUAÇÃO"' + (dado.aba === 'AVERIGUAÇÃO' ? ' selected' : '') + '>AVERIGUAÇÃO</option></select>' +
-        '<div class="row"><input id="atdD' + k + 'Tel" placeholder="Telefone" value="' + e(dado.telefone || '') + '">' +
-        '<input id="atdD' + k + 'Bairro" placeholder="Bairro" value="' + e(dado.bairro || '') + '"></div>' +
-        '<input id="atdD' + k + 'End" placeholder="Endereço" value="' + e(dado.endereco || '') + '">' +
-        '<input id="atdD' + k + 'Sit" placeholder="Situação" value="' + e(dado.situacao || '') + '">' +
-        '<input id="atdD' + k + 'Mot" placeholder="Motivo" value="' + e(dado.motivo || '') + '">' +
-        '<input id="atdD' + k + 'Motv" placeholder="Motivação" value="' + e(dado.motivacao || '') + '">';
-    } else if (d.destino === 'CESTA' || d.destino === 'FRALDA') {
-      caixa.innerHTML = '<input id="atdD' + k + 'Sit" placeholder="Situação" value="' + e(dado.situacao || '') + '">';
-    }
-    caixa.querySelectorAll('input,select').forEach(i => i.addEventListener('input', gravarRasc));
-    caixa.querySelectorAll('select').forEach(i => i.addEventListener('change', gravarRasc));
-  }
-  function destinoLer(k) {
-    const id = Number($('atdSlot' + k).value);
-    const d = demandaPorId(id);
-    if (!d || !d.destino) return {};
-    const g = p => { const i = $('atdD' + k + p); return i ? i.value.trim() : ''; };
-    if (d.destino === 'CERT') return { de_quem: g('Quem'), telefone: g('Tel'), cidade: g('Cid') };
-    if (d.destino === 'UNI') return { aba: g('Aba'), telefone: g('Tel'), bairro: g('Bairro'), endereco: g('End'), situacao: g('Sit'), motivo: g('Mot'), motivacao: g('Motv') };
-    return { situacao: g('Sit') };
-  }
-
-  function aoSlot(k) {
-    const r = rascLer(ativo.id);
-    const slots = r.slots || [null, null, null, null];
-    slots[k] = Number($('atdSlot' + k).value) || null;
-    r.slots = slots;
-    rascGravar(ativo.id, r);
-    // re-desenha os selects para desabilitar duplicadas
-    const normais = demandas.filter(d => podeVer(d, ativo) && !d.so_observacao);
-    for (let j = 0; j < 4; j++) {
-      const sj = $('atdSlot' + j); if (!sj) continue;
-      const atual = sj.value;
-      sj.innerHTML = '<option value="">— vazio —</option>' + normais.map(d =>
-        '<option value="' + d.id + '"' + (Number(atual) === d.id ? ' selected' : '') +
-        (slots.some((s, jj) => jj !== j && s === d.id) && d.destino !== 'CERT' ? ' disabled' : '') + '>' + e(d.nome) + '</option>').join('');
-    }
-    pintaDestino(k);
-    gravarRasc();
-  }
-  function aoSoObs() {
-    const r = rascLer(ativo.id);
-    // mantém as repetíveis (contadores) e refaz as simples (checkboxes)
-    const rep = demandas.filter(d => d.formulario === 'EXCPES' || d.formulario === 'EXCFAM').map(d => d.id);
-    const mantem = (r.soObs || []).filter(id => rep.indexOf(id) >= 0);
-    const marcadas = Array.from($('atdSoObs').querySelectorAll('[data-sobs]:checked')).map(cb => Number(cb.dataset.sobs));
-    r.soObs = mantem.concat(marcadas);
-    rascGravar(ativo.id, r);
-    // mostra/esconde a entrega de certidão
-    const entrega = demandas.find(d => d.destino === 'ENTREGA_CERT');
-    const box = $('atdEntrega');
-    if (entrega && box) box.classList.toggle('hide', marcadas.indexOf(entrega.id) < 0);
-  }
-  // Exclusão (família/pessoa) pode repetir: quantas vezes foi marcada.
-  function sobsMudar(id, delta) {
-    const r = rascLer(ativo.id);
-    let arr = r.soObs || [];
-    const n = arr.filter(x => x === id).length;
-    const novo = Math.max(0, Math.min(10, n + delta));
-    arr = arr.filter(x => x !== id);
-    for (let i = 0; i < novo; i++) arr.push(id);
-    r.soObs = arr;
-    rascGravar(ativo.id, r);
-    const alvo = document.querySelector('[data-sobsn="' + id + '"]');
-    if (alvo) alvo.textContent = novo;
-  }
-
-  // ---------- busca de certidão (entrega) ----------
-  let certEscolhida = null;
-  async function buscaCertidao() {
-    const termo = $('atdCertBusca').value.trim();
-    const campo = $('atdCertCampo') ? $('atdCertCampo').value : 'B';
-    const res = $('atdCertRes');
-    if (termo.length < 3) { res.innerHTML = ''; return; }
-    const r = await BD.rpc('certidoes_buscar', { p_termo: termo, p_campo: campo }).catch(() => null);
-    const itens = (r && r.itens) || [];
-    res.innerHTML = itens.length ? itens.map(c => {
-      const ja = c.entrega || c.entregue_para;
-      return '<div class="lin' + (ja ? ' apagado' : '') + (certEscolhida === c.id ? ' sel' : '') + '" data-cid="' + c.id + '">' +
-        '<div class="txt"><b>' + e(c.quem_pediu) + '</b><small>' + e(c.de_quem || '') + ' · ' + e(c.cidade || '') + (ja ? ' · já entregue' : '') + '</small></div></div>';
-    }).join('') : '<p class="mut" style="margin:8px">Nada encontrado. Confira o nome ou atualize o índice.</p>';
-    res.querySelectorAll('[data-cid]').forEach(li => li.onclick = () => {
-      certEscolhida = Number(li.dataset.cid);
-      res.querySelectorAll('.lin').forEach(x => x.classList.toggle('sel', x.dataset.cid === String(certEscolhida)));
-      gravarRasc();
     });
   }
 
-  // ---------- rascunho ----------
-  function gravarRasc() {
-    if (!ativo) return;
-    const r = rascLer(ativo.id);
-    r.descricao = $('atdDesc') ? $('atdDesc').value : (r.descricao || '');
-    const slots = [null, null, null, null];
-    for (let k = 0; k < 4; k++) { const s = $('atdSlot' + k); slots[k] = s ? (Number(s.value) || null) : (r.slots || [])[k]; }
-    r.slots = slots;
-    const slotDados = {};
-    for (let k = 0; k < 4; k++) if (slots[k]) slotDados[k] = destinoLer(k);
-    r.slotDados = slotDados;
-    const encSel = $('atdEncClass'); if (encSel) r.encClass = Number(encSel.value);
-    const soObsDados = r.soObsDados || {};
-    const entrega = demandas.find(d => d.destino === 'ENTREGA_CERT');
-    if (entrega && $('atdEntregue')) {
-      soObsDados[entrega.id] = { entregue_para: $('atdEntregue').value.trim(), certidao_id: certEscolhida };
-    }
-    r.soObsDados = soObsDados;
-    rascGravar(ativo.id, r);
+  // ---------- slots ----------
+  function slotHtml(i) {
+    const a = ativo;
+    const id = estado.dem[i];
+    const m = id ? demandaPorId(id) : null;
+    const lista = demandas.filter(d => podeVer(d, a));
+    let h = '<div class="row demL"><b class="dn" title="Demanda ' + (i + 1) + '">' + (i + 1) + 'º</b>' +
+      '<select id="dem' + i + '" data-i="' + i + '" aria-label="Demanda ' + (i + 1) + '"><option value="">— nenhuma —</option>' +
+      lista.map(d => '<option value="' + d.id + '"' + (id === d.id ? ' selected' : '') + '>' + e(d.nome) + '</option>').join('') +
+      '</select></div>';
+    if (m && m.so_observacao && m.destino !== 'ENTREGA_CERT')
+      h += '<div class="sub">Só gera o documento: não entra nas colunas de demanda do registro, vai para a descrição.</div>';
+    if (m && m.destino === 'ENTREGA_CERT')
+      h += '<div class="sub">A entrega vai como texto para a descrição (não há "entrega de certidão" na lista da coluna G do registro).</div>';
+    h += exHtml(i, m);
+    return h;
+  }
+  function slotRe(i) { const el = $('slot' + i); if (el) el.innerHTML = slotHtml(i); }
+
+  function setDem(i, v) {
+    const id = v ? Number(v) : null;
+    estado.dem[i] = id;
+    const m = id ? demandaPorId(id) : null;
+    // Unipessoal já preenche nome/CPF do atendimento (como hoje); o resto começa vazio.
+    estado.ex[i] = (m && m.destino === 'UNI') ? { nome: ativo.nome, cpf: ativo.cpf || '' } : {};
+    if (m && m.destino === 'ENTREGA_CERT') { estado.ex[i] = { q: ativo.nome || '' }; certs = {}; }
+    slotRe(i);
+    [0, 1, 2, 3].forEach(k => { const el = $('slot' + k); if (el) el.classList.toggle('hide', !slotVis(k)); });
+    if (m && m.destino === 'ENTREGA_CERT') certExBusca(i);
+    gravarDepois();
   }
 
-  // ---------- monta o pedido de demandas (lê a tela, não o rascunho) ----------
-  function montaDemandas() {
-    const arr = [];
-    for (let k = 0; k < 4; k++) {
-      const sel = $('atdSlot' + k);
-      const id = sel ? (Number(sel.value) || null) : null;
+  // ---------- campos extras de cada demanda ----------
+  function exHtml(i, m) {
+    if (!m) return '';
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    if (m.destino === 'CERT') {
+      return '<div class="ex"><b>Certidão: complete os dados</b><div class="g3">' +
+        '<div><label>DE QUEM</label><input data-i="' + i + '" data-k="de_quem" value="' + e(ex.de_quem || '') + '"></div>' +
+        '<div><label>Telefone</label><input data-i="' + i + '" data-k="telefone" inputmode="tel" maxlength="15" placeholder="(00) 00000-0000" value="' + e(ex.telefone || '') + '"></div>' +
+        '<div><label>Cidade</label><input data-i="' + i + '" data-k="cidade" value="' + e(ex.cidade || '') + '"></div></div></div>';
+    }
+    if (m.destino === 'UNI') return exUniHtml(i, m);
+    if (m.destino === 'ENTREGA_CERT') return exEntregaHtml(i, m);
+    if (m.destino === 'CESTA' || m.destino === 'FRALDA') {
+      return '<div class="ex"><b>' + e(m.nome) + ': decisão (pode ficar para depois)</b>' +
+        '<select data-i="' + i + '" data-k="situacao"><option value="">— decidir depois —</option>' +
+        '<option' + (ex.situacao === 'DEFERIDO' ? ' selected' : '') + '>DEFERIDO</option>' +
+        '<option' + (ex.situacao === 'INDEFERIDO' ? ' selected' : '') + '>INDEFERIDO</option></select></div>';
+    }
+    return '';
+  }
+
+  function exUniHtml(i, m) {
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    const av = ex.aba === 'AVER', nAba = av ? 'AVERIGUAÇÃO' : 'UNIPESSOAL';
+    const t = (k, l, at) => '<div><label>' + l + '</label><input data-i="' + i + '" data-k="' + k + '" value="' + e(ex[k] || '') + '" ' + (at || '') + '></div>';
+    return '<div class="ex">' +
+      '<div class="row"><b>Entrevista domiciliar ' + nAba + '</b>' +
+      '<button type="button" class="' + (av ? 'sec' : '') + ' sm" data-uniaba="' + i + '" data-aba="UNI" title="Onde o pedido vai ser gravado">Unipessoal</button>' +
+      '<button type="button" class="' + (av ? '' : 'sec') + ' sm" data-uniaba="' + i + '" data-aba="AVER" title="Onde o pedido vai ser gravado">Averiguação</button></div>' +
+      '<div class="g2">' +
+      t('nome', 'Nome *') + t('cpf', 'CPF *', 'inputmode="numeric" maxlength="14"') +
+      t('mae', 'Nome da mãe') + t('nasc', 'Data de nascimento', 'inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa"') +
+      t('tel', 'Telefone', 'inputmode="tel" maxlength="15" placeholder="(00) 00000-0000"') + t('rua', 'Rua / logradouro') +
+      t('num', 'Número', 'maxlength="12"') + t('comp', 'Complemento') +
+      t('bairro', 'Bairro') + t('setor', 'Setor responsável') +
+      t('situacao', 'Situação do benefício') + t('atualizacao', 'Atualização / inclusão') +
+      t('motivo', 'Motivo da atualização / inclusão') + t('motivacao', 'Motivação') +
+      '</div></div>';
+  }
+
+  function uniAba(i, k) {
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    if (ex.aba === k) return;
+    ex.aba = k;
+    gravarDepois();
+    slotRe(i);
+  }
+
+  function uniEndEx(i) {
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    const T = v => String(v || '').trim();
+    ex.endereco = [T(ex.rua).toUpperCase(), T(ex.num) ? 'Nº ' + T(ex.num) : '', T(ex.comp).toUpperCase()].filter(Boolean).join(', ');
+  }
+
+  // ---------- entrega de certidão ----------
+  function exEntregaHtml(i, m) {
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    return '<div class="ex"><b>Entrega de certidão</b>' +
+      '<div class="row" style="margin-top:6px"><input id="ceq' + i + '" data-ceq="' + i + '" data-i="' + i + '" data-k="q" value="' + e(ex.q || '') + '" placeholder="Nome de quem pediu ou de quem é a certidão" style="margin:0;flex:1">' +
+      '<button type="button" class="sec sm" data-cebusca="' + i + '">🔍 Buscar</button></div>' +
+      '<div id="ceL' + i + '" class="sub" style="margin-top:6px">' + (ex.html || '') + '</div>' +
+      (ex.certidao_id ? '<div class="feito">✔ ' + e(ex.certidao) + ' — entregue para ' + e(ex.entregue_para) + ' (vai para a descrição ao finalizar)</div>' : '') +
+      '</div>';
+  }
+
+  async function certExBusca(i) {
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    const q = ($('ceq' + i).value || '').trim();
+    ex.q = q;
+    const el = $('ceL' + i);
+    if (!el) return;
+    if (q.replace(/\W/g, '').length < 3) { el.innerHTML = 'Digite pelo menos 3 letras do nome.'; return; }
+    el.innerHTML = '<span class="spin"></span>Buscando…';
+    const bus = async c => { const r = await BD.rpc('certidoes_buscar', { p_termo: q, p_campo: c }).catch(() => null); return (r && r.itens) || []; };
+    const it = (await bus('B')).concat(await bus('C'));
+    const vis = {}, l = it.filter(x => { if (vis[x.id]) return false; vis[x.id] = 1; return true; });
+    certs = {}; l.forEach(x => { certs[x.id] = x; });
+    const st = x => x.entrega && !/n[aã]o se aplica/i.test(x.entrega) ? 'entregue em ' + x.entrega + ' para ' + x.entregue_para : 'ainda não chegou';
+    ex.html = l.length ? l.map(x =>
+      '<div class="cd"><b>' + e(x.de_quem || x.quem_pediu) + '</b> <small class="sub">· pedida em ' + e(x.dia) + ' por ' + e(x.quem_pediu) + (x.cidade ? ' · ' + e(x.cidade) : '') + ' · ' + e(st(x)) + '</small>' +
+      (x.entrega ? '' : '<div class="row" style="margin-top:6px"><input id="ace_' + x.id + '" value="' + e(ativo.nome) + '" placeholder="Entregue para" style="margin:0"><button type="button" class="ok sm" data-ceok="' + x.id + '" data-i="' + i + '">Entregar</button></div>') + '</div>').join('')
+      : 'Nenhuma certidão com "' + e(q) + '" na aba CERTIDÕES. Confira a grafia e busque por outro nome (quem pediu ou de quem é).';
+    el.innerHTML = ex.html;
+    gravarDepois();
+  }
+
+  function certExOk(cid, i) {
+    const x = certs[cid];
+    const para = ($('ace_' + cid).value || '').trim();
+    if (!x) return;
+    if (!para) return App.aviso('Digite para quem a certidão foi entregue.', 'err');
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    ex.certidao_id = cid;
+    ex.entregue_para = para;
+    ex.certidao = x.de_quem || x.quem_pediu || '';
+    ex.html = '';
+    gravarDepois();
+    slotRe(i);
+  }
+
+  // ---------- campo genérico do .ex (máscara + grava) ----------
+  function campoMudou(t) {
+    const i = Number(t.dataset.i), k = t.dataset.k;
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    if (k === 'cpf') t.value = maskCpf(t.value);
+    else if (k === 'tel' || k === 'telefone') t.value = maskTel(t.value);
+    else if (k === 'nasc') t.value = maskData(t.value);
+    ex[k] = t.value;
+    if (k === 'rua' || k === 'num' || k === 'comp') uniEndEx(i);
+    gravarDepois();
+  }
+
+  function descSum() {
+    const t = String(estado.desc || '').trim().replace(/\s+/g, ' ');
+    return t ? (t.length > 70 ? t.slice(0, 70) + '…' : t) : 'toque para escrever';
+  }
+
+  // ---------- monta o pedido ----------
+  function payload() {
+    const dems = [];
+    for (let i = 0; i < 4; i++) {
+      const id = estado.dem[i];
       if (!id) continue;
-      const d = demandaPorId(id);
-      if (!d) continue;
-      arr.push({ demanda: id, campo: k + 1, dados: destinoLer(k) });
+      const m = demandaPorId(id);
+      if (!m) continue;
+      // "html" (a lista do resultado da busca, com nomes de outras pessoas) e "q" (o texto buscado) são só
+      // da tela: não vão para o banco, senão ficariam guardados na demanda e seguiriam para a planilha.
+      const dados = Object.assign({}, estado.ex[i] || {});
+      delete dados.html; delete dados.q;
+      dems.push({ demanda: id, dados: dados });
     }
-    // "só observação": a lista tem repetição (exclusão marcada N vezes).
-    const r = rascLer(ativo.id);
-    (r.soObs || []).forEach(id => {
-      const d = demandaPorId(id);
-      if (!d) return;
-      let dados = {};
-      if (d.destino === 'ENTREGA_CERT') {
-        dados = {
-          entregue_para: $('atdEntregue') ? $('atdEntregue').value.trim() : '',
-          certidao_id: certEscolhida
-        };
-      }
-      arr.push({ demanda: id, dados: dados });
-    });
-    return arr;
+    return { dems: dems, desc: (estado.desc || '').trim() };
   }
 
   // ---------- ações ----------
-  async function acao(qual) {
-    const a = ativo;
-    const d = montaDemandas();
-    const desc = ($('atdDesc') ? $('atdDesc').value : '').trim();
-    if (qual === 'devolver') {
-      const ok = await App.confirmar('Devolver ' + a.nome + ' para a fila (sem registrar)?', 'Devolver', true);
-      if (!ok) return;
-      const r = await App.tarefa(() => BD.rpc('atd_devolver', { p_atd: a.id }));
-      if (r) { rascApagar(a.id); App.aviso(r.mensagem || 'Pessoa devolvida.', 'ok'); await recarregar(); }
-      return;
-    }
-    if (qual === 'registrar' && !d.length) return App.aviso('Escolha pelo menos uma demanda para finalizar.', 'err');
-    // Encaminhar SEM demanda é permitido (decisão do Irving): o atendimento é cancelado, nada vai para o
-    // REGISTRO e a descrição vira a observação da triagem para o colega. Por isso pergunta antes.
-    if (qual === 'encaminhar' && !d.length) {
-      const ok = await App.confirmar('Encaminhar sem demanda? Este atendimento NÃO vai para o REGISTRO; ' +
-        'a descrição fica como observação para o colega.', 'Encaminhar');
-      if (!ok) return;
-    }
-    if (qual === 'registrar') {
-      const r = await App.tarefa(() => BD.rpc('atd_registrar', { p_atd: a.id, p_demandas: d, p_descricao: desc || null }));
-      if (r) { rascApagar(a.id); App.aviso(r.mensagem || 'Finalizado.', 'ok'); await recarregar(); }
-    } else if (qual === 'encaminhar') {
-      const cls = Number($('atdEncClass').value);
-      if (!cls) return App.aviso('Escolha para onde encaminhar.', 'err');
-      const r = await App.tarefa(() => BD.rpc('atd_encaminhar', { p_atd: a.id, p_classificacao: cls, p_demandas: d, p_descricao: desc || null }));
-      if (r) { rascApagar(a.id); App.aviso(r.mensagem || 'Encaminhado.', 'ok'); await recarregar(); }
-    } else if (qual === 'orientar') {
-      const r = await App.tarefa(() => BD.rpc('atd_orientar', { p_atd: a.id, p_descricao: desc || null, p_demandas: d }));
-      if (r) { rascApagar(a.id); App.aviso(r.mensagem || 'Orientação registrada.', 'ok'); await recarregar(); }
-    }
+  async function salvarId() {
+    const nome = $('anome').value.trim();
+    const cpf = soDigitos($('acpf').value);
+    if (nome.length < 2) return App.aviso('O nome não pode ficar vazio.', 'err');
+    if (cpf && cpf.length !== 11) return App.aviso('O CPF precisa ter 11 números.', 'err');
+    const r = await App.tarefa(() => BD.rpc('atd_corrigir', { p_atd: ativo.id, p_nome: nome, p_cpf: cpf || '' }));
+    if (r) { $('idEd').classList.add('hide'); await recarregar(); }
   }
+
+  async function finalizar() {
+    const p = payload();
+    if (estado.enc) return encaminhar(Number(estado.enc), p);
+    if (!p.dems.length) return App.aviso('Escolha pelo menos uma demanda para finalizar. Se foi só uma orientação, use o botão Orientação.', 'err');
+    // aviso antes de finalizar sem CPF
+    const cpf = (ativo.cpf || '').replace(/\D/g, '');
+    if (cpf.length !== 11 && !(await App.confirmar('Finalizar sem o CPF da pessoa? Sem ele, a base de pessoas, os alertas e os relatórios não acham o atendimento.', 'Finalizar sem CPF'))) return;
+    const r = await App.tarefa(() => BD.rpc('atd_registrar', { p_atd: ativo.id, p_demandas: p.dems, p_descricao: p.desc || null }));
+    if (r) fim(r);
+  }
+
+  async function encaminhar(st, p) {
+    if (!p.dems.length && !(await App.confirmar('Encaminhar sem nenhuma demanda?\n\nEste atendimento NÃO vai para o REGISTRO (não conta como atendimento seu). A pessoa volta para a fila e o que você escreveu na descrição segue como observação para o colega.', 'Encaminhar sem registrar', true))) return;
+    const r = await App.tarefa(() => BD.rpc('atd_encaminhar', { p_atd: ativo.id, p_classificacao: st, p_demandas: p.dems, p_descricao: p.desc || null }));
+    if (r) fim(r);
+  }
+
+  async function liberar() {
+    if (!(await App.confirmar('Desistir deste atendimento?\nA pessoa volta para a fila no mesmo lugar, e nada vai para o REGISTRO.', 'Desistir', true))) return;
+    const r = await App.tarefa(() => BD.rpc('atd_devolver', { p_atd: ativo.id }));
+    if (r) fim(r);
+  }
+
+  async function orientar() {
+    if (!(await App.confirmar('Era só orientação?\nFecha como ATENDIDO TRIAGEM / ORIENTAÇÃO. O registro fica como atendimento administrativo, com a demanda ORIENTAÇÕES TRIAGEM; a descrição e as demandas marcadas vão para as observações.', 'Finalizar como orientação'))) return;
+    const p = payload();
+    const r = await App.tarefa(() => BD.rpc('atd_orientar', { p_atd: ativo.id, p_descricao: p.desc || null, p_demandas: p.dems }));
+    if (r) fim(r);
+  }
+
+  function fim(r) {
+    const a = ativo;
+    rascApagar(a.id);
+    App.aviso(r.mensagem || 'Pronto.', 'ok');
+    recarregar();
+  }
+
   async function recarregar() {
     const r = await BD.rpc('meus_atendimentos');
     meus = (r && r.itens) || [];
     if (Fila.carregar) Fila.carregar();
-    if (!meus.length) { el.innerHTML = '<div class="card"><h2>Atendimento</h2><p class="mut">Você não está atendendo ninguém agora.</p></div>'; return; }
+    if (!meus.length) { el.innerHTML = '<div class="card"><h2>Atendimento</h2><p class="sub">Toque em uma pessoa da fila para abrir a triagem e o atendimento.</p></div>'; return; }
     ativo = meus.find(x => x.id === (ativo && ativo.id)) || meus[meus.length - 1];
     desenhar();
   }
-
-  // ---------- corrigir nome/CPF ----------
-  function corrige(a) {
-    const j = App.janela('<h2>Corrigir dados</h2>' +
-      '<label for="cNome">Nome</label><input id="cNome" value="' + e(a.nome) + '">' +
-      '<label for="cCpf">CPF (em branco = apagar)</label><input id="cCpf" inputmode="numeric" maxlength="14" value="' + e(a.cpf ? cpfMascara(a.cpf) : '') + '">' +
-      '<div class="row fim"><button type="button" class="sec" data-n>Cancelar</button><button type="button" data-s>Salvar</button></div>');
-    const q = s => j.el.querySelector(s);
-    q('#cCpf').addEventListener('input', ev => { ev.target.value = cpfMascara(soDigitos(ev.target.value)); });
-    q('[data-n]').onclick = j.fechar;
-    q('[data-s]').onclick = async () => {
-      const nome = q('#cNome').value.trim();
-      const cpf = soDigitos(q('#cCpf').value);
-      if (nome.length < 2) return App.aviso('O nome não pode ficar vazio.', 'err');
-      if (cpf && cpf.length !== 11) return App.aviso('O CPF precisa ter 11 números.', 'err');
-      q('[data-s]').disabled = true;
-      const r = await App.tarefa(() => BD.rpc('atd_corrigir', { p_atd: a.id, p_nome: nome, p_cpf: cpf || '' }));
-      q('[data-s]').disabled = false;
-      if (r) { j.fechar(); await recarregar(); }
-    };
-  }
-
-  function horaDe(iso) { const d = new Date(iso); return isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 
   App.registrar({ id: 'atendimento', titulo: 'Atendimento', pode: () => true, abrir: abrir });
   return { abrir };

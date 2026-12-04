@@ -1,0 +1,53 @@
+/* =====================================================================================
+   atendimento.css — a ficha de atendimento e os slots de demanda.
+   Aparência igual à de hoje (aparencia/estilo-atual.css): mesmas classes, mesmas cores.
+   Só as classes que esta tela usa; o resto (fila, triagem) fica nos outros CSS.
+   ===================================================================================== */
+
+/* texto miúdo / secundário */
+.sub{color:var(--mut);font-size:14px}
+
+/* linha de ações (Finalizar, Encaminhar, Desistir, Orientação) */
+.acs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.acs button{flex:1;min-width:150px}
+
+/* botão fantasma (sem fundo), usado no "editar nome/CPF" */
+button.ghost{background:none;color:var(--pri2);min-height:36px;padding:4px 10px;font-weight:600}
+button.ghost:hover{background:var(--soft)}
+
+/* botões coloridos (Desistir e Orientação) */
+.vermelho{background:#d32f2f}.amarelo{background:#f6c90e}
+button.vermelho{background:#c62828}button.amarelo{background:#f2c200;color:#3d3000}
+button.vermelho:hover{background:#a51f1f}button.amarelo:hover{background:#e0b300}
+
+/* um select dentro de uma linha cresce (Encaminhar para, demanda) */
+.row select{flex:1}
+
+/* tela compacta: nome e CPF numa linha (✏️ abre a edição) */
+.atN{font-size:19px}.idL{align-items:flex-start}.linhaD{border-top:1px solid var(--bd);margin-top:8px;padding-top:8px}
+
+/* bloco recolhível (Descrição usa a mesma cara dos alertas de hoje) */
+.alD>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 0}
+.alD>summary::-webkit-details-marker{display:none}
+.alD>summary::before{content:'▸';color:var(--pri2);font-size:14px}.alD[open]>summary::before{content:'▾'}
+.alD[open]>summary{margin-bottom:8px}.alD textarea{margin:0}
+
+/* ===== slots de demanda ===== */
+.slot{border:1px solid var(--bd);border-radius:16px;padding:10px 12px;margin-bottom:10px}
+.slot.hide{display:none}
+.slot .ex{background:var(--soft);border-radius:12px;padding:10px;margin-top:6px}
+.demL{gap:8px}.demL select{margin:3px 0}.demL .dn{min-width:28px;color:var(--pri2);font-size:15px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px}@media(max-width:760px){.g3{grid-template-columns:1fr}}
+/* "decisão" da cesta/fralda e "aba" da Unipessoal */
+.ex .row{gap:8px;flex-wrap:wrap}.ex .row b{flex:1}
+
+/* barra de finalização presa no rodapé da tela */
+.finBar{position:sticky;bottom:0;z-index:3;margin-bottom:0;padding-top:10px;padding-bottom:10px;box-shadow:0 -6px 18px rgba(20,30,60,.12)}
+.finBar .acs{margin-top:8px}
+.encL{gap:10px;flex-wrap:wrap}.encL label{margin:0;white-space:nowrap}.encL select{margin:0;flex:1 1 220px}
+
+/* aviso "feito" (certidão selecionada para entrega) */
+.feito{display:inline-block;margin-top:6px;font-size:13.5px;font-weight:600;color:#1f7a55}
+
+/* rodinha de "buscando…" */
+.spin{display:inline-block;width:13px;height:13px;margin-right:7px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gira .7s linear infinite;opacity:.8}
+@keyframes gira{to{transform:rotate(360deg)}}

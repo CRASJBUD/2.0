@@ -12,6 +12,7 @@
 <link rel="icon" href="img/icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/temas.css">
+<link rel="stylesheet" href="css/fila.css">
 <!-- Aplica o tema guardado ANTES de desenhar a página (senão pisca o tema claro). -->
 <script>try { var t = localStorage.getItem('cras_tema'); if (t) document.documentElement.className = t; } catch (e) {}</script>
 </head>
@@ -80,7 +81,7 @@
   </div>
 </section>
 
-<!-- ============================== SISTEMA (esboço) ============================== -->
+<!-- ============================== SISTEMA ============================== -->
 <div id="telaApp" class="hide">
   <header>
     <div class="topoEsq">
@@ -93,6 +94,40 @@
       <button class="sec sm" data-sair>Sair</button>
     </div>
   </header>
+
+  <!-- A gaveta da fila: encolhida é a tira de números; ao abrir, mostra os cartões. -->
+  <aside id="filaPainel">
+    <div id="filaTira">
+      <button type="button" id="fTiraFila" title="Fila"><b>0</b><span>Fila</span></button>
+      <button type="button" id="fTiraTri" title="Sem triagem"><b>0</b><span>Tri.</span></button>
+      <button type="button" id="fTiraAdm" title="Administrativo"><b>0</b><span>Adm.</span></button>
+      <button type="button" id="fTiraPsi" title="Psicossocial"><b>0</b><span>Psico.</span></button>
+      <button type="button" id="fTiraAb" title="Em atendimento"><b>0</b><span>Abert.</span></button>
+    </div>
+    <div class="cheia">
+      <div id="ladoFila">
+        <div class="ladoTopo">
+          <h2>Fila de hoje</h2>
+          <button type="button" class="sec sm" id="ladoRest" title="Voltar à ordem automática">Restaurar</button>
+          <button type="button" class="sm" id="ladoAdd">+ Adicionar</button>
+        </div>
+        <div class="bolha hide" id="ladoMeuAb" title="Continuar o atendimento"><b></b></div>
+        <div class="ladoFiltros" id="ladoFiltros">
+          <button type="button" data-f="todos">Todos</button>
+          <button type="button" data-f="adm">ADM</button>
+          <button type="button" data-f="psico">PSICO</button>
+          <button type="button" data-f="sem">Sem triagem</button>
+        </div>
+        <div id="ladoItens"></div>
+        <details class="mais">
+          <summary id="abTit">Em atendimento (0)</summary>
+          <div id="abLista"></div>
+        </details>
+      </div>
+    </div>
+  </aside>
+  <button type="button" id="bFila" class="sec">Fila (0)</button>
+
   <main>
     <nav class="nav" id="nav"></nav>
     <div id="vista"></div>
@@ -109,6 +144,8 @@
 <script src="js/conta.js"></script>
 <script src="js/usuarios.js"></script>
 <script src="js/configuracoes.js"></script>
+<script src="js/fila.js"></script>
+<script src="js/atendimento.js"></script>
 <script src="js/login.js"></script>
 </body>
 </html>

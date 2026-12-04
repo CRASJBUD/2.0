@@ -22,20 +22,21 @@ const App = (() => {
   }
 
   function desenhaNav() {
-    const minhas = vistas.filter(v => v.pode(ctx.usuario));
+    const minhas = vistas.filter(v => v.menu !== false && v.pode(ctx.usuario));
     $('nav').innerHTML = minhas.map(v => '<button type="button" data-v="' + v.id + '">' + esc(v.titulo) + '</button>').join('');
     $('nav').classList.toggle('hide', minhas.length < 2);
     $('nav').querySelectorAll('button').forEach(b => b.addEventListener('click', () => ir(b.dataset.v)));
   }
 
-  function ir(id) {
+  // "dados" é um contexto extra que a tela pode receber (ex.: qual chegada triar).
+  function ir(id, dados) {
     const v = vistas.find(x => x.id === id && x.pode(ctx.usuario));
     if (!v) return;
     atual = id;
     $('nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === id));
     const el = $('vista');
     el.innerHTML = '';
-    v.abrir(el, ctx);
+    v.abrir(el, ctx, dados);
   }
 
   // ---------- texto seguro ----------
@@ -167,7 +168,7 @@ const App = (() => {
   return { registrar, abrir, ir, esc, aviso, ocupado, tarefa, janela, confirmar, formHtml, lerForm, logErro, ctx: () => ctx };
 })();
 
-/* ---------- Tela "Início" (esboço até a parte 2 trazer a fila) ---------- */
+/* ---------- Tela "Início": boas-vindas e como usar ---------- */
 App.registrar({
   id: 'inicio',
   titulo: 'Início',
@@ -176,8 +177,12 @@ App.registrar({
     const u = ctx.usuario, e = App.esc;
     const hoje = String(ctx.hoje || '').split('-').reverse().join('/');
     el.innerHTML = '<div class="card"><h2>Olá, ' + e(String(u.nome || '').split(' ')[0]) + '!</h2>' +
-      '<p class="mut">Sistema novo em construção. A fila e o atendimento entram na parte 2.</p>' +
-      '<p>Hoje: ' + e(hoje) + ' · Perfil: ' + e(u.perfil) + (u.nivel !== 'NORMAL' ? ' · ' + e(u.nivel) : '') +
-      ' · Funções: ' + e((u.funcoes && u.funcoes.length) ? u.funcoes.join(', ') : 'nenhuma') + '</p></div>';
+      '<p>Hoje: ' + e(hoje) + ' · Perfil: ' + e(u.perfil) + (u.nivel !== 'NORMAL' ? ' · ' + e(u.nivel) : '') + '</p></div>' +
+      '<div class="card"><h2>Como usar</h2>' +
+      '<ul style="margin:0;padding-left:20px;line-height:1.8">' +
+      '<li><b>Fila</b>: fica na gaveta à esquerda. Toque na tira para abri-la; clique em <b>Atender</b> para começar um atendimento, ou em <b>Triagem</b> para preencher a ficha.</li>' +
+      '<li><b>Adicionar</b>: o botão <b>+ Adicionar</b> (na gaveta) põe alguém na fila, orienta ou já atende na hora.</li>' +
+      '<li><b>Atendimento</b>: a aba aqui em cima mostra quem você está atendendo, com as demandas e os botões Finalizar, Encaminhar, Devolver e Orientação.</li>' +
+      '</ul></div>';
   }
 });

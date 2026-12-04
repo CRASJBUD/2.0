@@ -106,6 +106,7 @@ const Login = (() => {
 
   function voltaLogin(m, tipo) {
     ctx = null;
+    if (typeof Fila !== 'undefined') Fila.parar();
     $('telaApp').classList.add('hide');
     $('telaLogin').classList.remove('hide');
     mostraForm('fEntrar');
@@ -185,6 +186,7 @@ const Login = (() => {
     $('quem').textContent = u.nome + ' · ' + u.perfil + (u.nivel !== 'NORMAL' ? ' · ' + u.nivel : '');
     $('selTema').value = temaGuardado();
     App.abrir(ctx);
+    if (typeof Fila !== 'undefined') Fila.iniciar();
   }
   async function aoMudarTema() {
     const t = $('selTema').value;

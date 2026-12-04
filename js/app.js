@@ -144,7 +144,27 @@ const App = (() => {
     return o;
   }
 
-  return { registrar, abrir, ir, esc, aviso, ocupado, tarefa, janela, confirmar, formHtml, lerForm, ctx: () => ctx };
+  // ---------- erros inesperados vão para o log (o Adm vê em Configurações → Log) ----------
+  // Por quê: no sistema antigo os erros da tela sumiam e ninguém sabia. Aqui ficam registrados.
+  // Cuidados: o mesmo erro só uma vez a cada 5 min e no máximo 20 por página aberta (não enche o log);
+  // sem login não dá para gravar (o banco exige sessão), então só registra depois de entrar.
+  const errosVistos = {};
+  let errosConta = 0;
+  function logErro(onde, msg) {
+    try {
+      if (!ctx || !BD.carregou) return;
+      const chave = onde + '|' + msg, agora = Date.now();
+      if (errosVistos[chave] && agora - errosVistos[chave] < 300000) return;
+      if (++errosConta > 20) return;
+      errosVistos[chave] = agora;
+      BD.rpc('log_registrar', { p_acao: 'ERRO_TELA', p_alvo: String(onde).slice(0, 200),
+        p_detalhe: (String(msg) + ' | versão ' + CFG.VERSAO + ' | ' + navigator.userAgent).slice(0, 1000) }).catch(() => { });
+    } catch (e) { /* registrar o erro nunca pode causar outro erro */ }
+  }
+  window.addEventListener('error', ev => logErro((ev.filename || '').split('/').pop() + ':' + (ev.lineno || ''), ev.message || ev.error));
+  window.addEventListener('unhandledrejection', ev => logErro('promessa', (ev.reason && (ev.reason.stack || ev.reason.message)) || ev.reason));
+
+  return { registrar, abrir, ir, esc, aviso, ocupado, tarefa, janela, confirmar, formHtml, lerForm, logErro, ctx: () => ctx };
 })();
 
 /* ---------- Tela "Início" (esboço até a parte 2 trazer a fila) ---------- */

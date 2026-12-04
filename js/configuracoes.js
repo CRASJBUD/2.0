@@ -1,6 +1,6 @@
 /* =====================================================================================
-   configuracoes.js — tela de Configurações (só Adm), com 3 partes:
-     • Classificações (status da fila)   • Demandas   • Ajustes (tabela config)
+   configuracoes.js — tela de Configurações (só Adm), com 4 partes:
+     • Classificações (status da fila)   • Demandas   • Ajustes (tabela config)   • Log (só leitura, com "só erros")
    Grava direto nas tabelas: as regras do banco só deixam o Adm gravar (05-acesso.sql).
    Para tirar um item de uso, desmarque "ativa" (não apague): o nome pode estar em atendimentos antigos.
    ATENÇÃO ao trocar NOMES: têm que ser iguais às listas suspensas da planilha REGISTRO (a cópia escreve o nome lá).
@@ -61,8 +61,11 @@ const Configuracoes = (() => {
       linha: x => '<b>' + e(x.rotulo || x.chave) + '</b><small>' + e(x.grupo) + ' · ' + e(x.chave) + '</small><div>' +
         '<span class="tg az">' + e(typeof x.valor === 'string' ? x.valor : JSON.stringify(x.valor)) + '</span>' +
         (x.publico ? '<span class="tg vd">todos leem</span>' : '<span class="tg">só Adm</span>') + '</div>'
-    }
+    },
+    // Log: só leitura. Mostra as últimas 200 linhas (o que cada um fez + os erros ERRO_TELA, ERRO_AJUDANTE, ERRO_COPIA…).
+    log: { rot: 'Log' }
   };
+  let soErros = false;
 
   function abrir(elemento) {
     el = elemento;
@@ -80,7 +83,8 @@ const Configuracoes = (() => {
     const p = PARTES[parte];
     el.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === parte));
     // Ajustes novos entram pelo SQL (cada chave é usada por algum código), então não há "+ Novo" ali.
-    el.querySelector('#cNovo').classList.toggle('hide', parte === 'cfg');
+    el.querySelector('#cNovo').classList.toggle('hide', parte === 'cfg' || parte === 'log');
+    if (parte === 'log') return carregarLog();
     const r = await App.tarefa(async () => {
       let q = BD.cli.from(p.tabela).select('*').order(p.ordem);
       if (parte === 'cfg') q = q.order('chave'); else q = q.order('nome');
@@ -94,6 +98,30 @@ const Configuracoes = (() => {
       '<div class="lin' + (x.ativa === false ? ' apagado' : '') + '"><div class="txt">' + p.linha(x) + '</div>' +
       '<button type="button" class="sec sm" data-i="' + i + '">Editar</button></div>').join('') : '<p class="mut">Nada aqui ainda.</p>';
     el.querySelectorAll('#cLista [data-i]').forEach(b => { b.onclick = () => editar(dados[Number(b.dataset.i)]); });
+  }
+
+  // Log (só leitura). "Só erros" = ações que começam com ERRO_ (tela, ajudante, cópia para a planilha).
+  // Por que só 200: o log cresce todo dia; para ver mais antigo, o Adm consulta no Supabase (Table Editor → log).
+  async function carregarLog() {
+    const r = await App.tarefa(async () => {
+      let q = BD.cli.from('log').select('em, login, acao, alvo, detalhe').order('em', { ascending: false }).limit(200);
+      if (soErros) q = q.like('acao', 'ERRO%');
+      const { data, error } = await q;
+      if (error) throw BD.traduz(error);
+      return data;
+    });
+    if (!r || parte !== 'log') return;
+    const quando = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('pt-BR'); };
+    el.querySelector('#cLista').innerHTML =
+      '<div class="row" style="margin:8px 0"><label class="cb"><input type="checkbox" id="cErros"' + (soErros ? ' checked' : '') + '> Só erros</label>' +
+      '<span class="cresce"></span><button type="button" class="sec sm" id="cAtual">↻ Atualizar</button></div>' +
+      (r.length ? r.map(x => '<div class="lin"><div class="txt"><b>' + e(x.acao) + '</b>' +
+        (/^ERRO/.test(x.acao) ? ' <span class="tg vm">erro</span>' : '') +
+        '<small>' + e(quando(x.em)) + ' · ' + e(x.login || '—') + (x.alvo ? ' · ' + e(x.alvo) : '') + '</small>' +
+        (x.detalhe ? '<div class="dica" style="white-space:pre-wrap;word-break:break-word">' + e(x.detalhe) + '</div>' : '') +
+        '</div></div>').join('') : '<p class="mut">' + (soErros ? 'Nenhum erro registrado.' : 'Log vazio.') + '</p>');
+    el.querySelector('#cErros').onchange = ev => { soErros = ev.target.checked; carregarLog(); };
+    el.querySelector('#cAtual').onclick = carregarLog;
   }
 
   // Campos da janela de um ajuste: o tipo do campo segue o tipo do valor guardado.

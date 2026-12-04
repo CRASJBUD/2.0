@@ -92,10 +92,14 @@ const BD = (() => {
     try {
       r = await fetch(CFG.AJUDANTE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) });
     } catch (e) {
+      if (typeof App !== 'undefined') App.logErro('ajudante:' + acao, 'sem resposta do Google: ' + e.message);
       throw new Error('O Google não respondeu agora. Tente de novo em alguns minutos.');
     }
     let j;
-    try { j = await r.json(); } catch (e) { throw new Error('Resposta estranha do ajudante. Tente de novo.'); }
+    try { j = await r.json(); } catch (e) {
+      if (typeof App !== 'undefined') App.logErro('ajudante:' + acao, 'resposta não é JSON (HTTP ' + r.status + ')');
+      throw new Error('Resposta estranha do ajudante. Tente de novo.');
+    }
     if (!j || j.ok !== true) throw new Error((j && j.erro) || 'O ajudante recusou o pedido.');
     return j.dados;
   }

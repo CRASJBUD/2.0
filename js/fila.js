@@ -229,6 +229,8 @@ const Fila = (() => {
       '<div class="top"><div class="pos">' + e(x.posicao) + '</div><div class="inf" data-sel="' + e(x.id) + '"><b>' + e(x.nome) + '</b>' +
       '<small class="cpfL ' + (x.cpf ? '' : 'nada') + '">' + (x.cpf ? e(cpfMascara(x.cpf)) : 'sem CPF') + (x.obs ? ' · 📝' : '') + '</small>' +
       (x.emTriagem && x.emTriagem.length ? '<small class="triL">em triagem com ' + x.emTriagem.map(e).join(', ') + '</small>' : '') +
+      // os selos dos alertas (Unipessoal, Revisão, SUAS e Condicionalidade) entram aqui depois
+      '<div class="chips" data-selos="' + e(x.id) + '" data-cpf="' + e(x.cpf || '') + '" data-nome="' + e(x.nome) + '"></div>' +
       '</div></div></div>';
   }
 
@@ -254,6 +256,11 @@ const Fila = (() => {
     const lst = filtraLista();
     el.innerHTML = lst.length ? '<div id="lista">' + lst.map((x, i) => cardFila(x, i)).join('') + '</div>' : '<p class="sub">Ninguém aguardando neste tipo.</p>';
     el.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => selecionar(b.dataset.sel));
+    // Os selos dos alertas: mostra o que já está guardado e pede o que falta (até 40 por vez).
+    if (typeof Alertas !== 'undefined') {
+      Alertas.desenhaSelos();
+      Alertas.daFila(lst.map(x => ({ id: x.id, nome: x.nome, cpf: x.cpf })));
+    }
     ligaArrastar(el.querySelector('#lista') || el);
   }
 

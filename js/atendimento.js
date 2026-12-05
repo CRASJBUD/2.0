@@ -5,7 +5,9 @@
      • card 2: os 4 slots de demanda (a demanda seguinte só aparece depois de escolher a anterior);
      • card 3: barra fixa com Encaminhar para + Finalizar/Encaminhar · Desistir · Orientação.
    Cada chamada antiga virou BD.rpc (veja a tabela "de → para" do guia). A pessoa é achada pelo id.
-   Deixado de fora (partes futuras): formulários em PDF, alertas, histórico, reunião, ICOM, Dia.
+   Deixado de fora (partes futuras): reunião, ICOM, Dia.
+   Os alertas e o histórico da pessoa (alertas.js) entram abaixo do cartão principal, na
+   triagem e no atendimento.
    ===================================================================================== */
 const Atendimento = (() => {
   const e = App.esc;
@@ -154,7 +156,8 @@ const Atendimento = (() => {
       '<div class="acs"><button type="button" id="bAt" class="ok">Atender</button>' +
       '<button type="button" class="sec" id="sFinalizar">Finalizar triagem</button>' +
       '<button type="button" class="amarelo" id="sOrient">Concluir como orientação</button></div>' +
-      '<div class="acs"><button type="button" class="lnk" style="color:#c62828" id="sExcluir">Excluir da fila</button></div></div>';
+      '<div class="acs"><button type="button" class="lnk" style="color:#c62828" id="sExcluir">Excluir da fila</button></div></div>' +
+      '<div class="card">' + Alertas.bloco() + '</div>' + Alertas.historicoBloco();
     Fila.classificacoes(true).then(cs => {
       selClass = cs;
       const s = $('sst');
@@ -162,8 +165,18 @@ const Atendimento = (() => {
       s.innerHTML = cs.map(c => '<option value="' + c.id + '"' + (c.id === x.classificacao_id ? ' selected' : '') + '>' + e(c.nome) + '</option>').join('');
       chkAtenderSel();
     }).catch(() => { });
-    $('scpf').addEventListener('input', ev => { ev.target.value = maskCpf(ev.target.value); selCpfBusca(); selAuto(); });
+    $('scpf').addEventListener('input', ev => {
+      ev.target.value = maskCpf(ev.target.value);
+      selCpfBusca();
+      selAuto();
+      // A consulta dos alertas e do histórico é por CPF: 11 números (ou vazio, para o SUAS pelo nome).
+      const d = soDigitos(ev.target.value);
+      if (d.length === 0 || d.length === 11) selAlertas();
+    });
     $('snome').addEventListener('input', () => { $('snome').dataset.auto = ''; selAuto(); });
+    // Revisão: o SUAS casa pelo NOME. Ao sair do campo com o nome mudado, consulta de novo
+    // (o "change" só dispara ao sair do campo, então não vira uma consulta por letra).
+    $('snome').addEventListener('change', selAlertas);
     $('sobs').addEventListener('input', selAuto);
     $('sst').addEventListener('change', chkAtenderSel);
     $('sSalvar').onclick = async () => { await selEsperaAuto(); await selSalvarDados(); };
@@ -172,6 +185,7 @@ const Atendimento = (() => {
     $('sOrient').onclick = () => selSalvar(true);
     $('sExcluir').onclick = excluirSel;
     presenca();
+    selAlertas();
   }
 
   // Aviso na própria triagem quando outra pessoa está com a mesma chegada aberta (o fila.js chama a cada mudança).
@@ -180,6 +194,14 @@ const Atendimento = (() => {
     if (!o || modo !== 'sel' || !selecionada) return;
     const n = Fila.outrosEm ? Fila.outrosEm(selecionada.id) : [];
     o.textContent = n.length ? '⚠ Esta triagem também está aberta com ' + n.join(', ') + '.' : '';
+  }
+
+  // Alertas e histórico da pessoa na triagem. Chamado ao abrir e quando o CPF chega a 11 números.
+  function selAlertas() {
+    if (!selecionada || typeof Alertas === 'undefined') return;
+    const cpf = soDigitos($('scpf') ? $('scpf').value : '');
+    const nome = ($('snome') ? $('snome').value : selecionada.nome) || '';
+    Alertas.abrir(cpf, nome);
   }
 
   // "Esta classificação é de outra área": o banco barra o puxar; aqui só avisa na tela.
@@ -208,13 +230,22 @@ const Atendimento = (() => {
     if (h) h.textContent = '';
     if (d.length !== 11 || d === c.dataset.ult) return;
     c.dataset.ult = d;
+    // Se o nome foi preenchido pela busca do CPF anterior, ele não vale para este CPF.
+    if (nEl.dataset.auto) { nEl.value = ''; nEl.dataset.auto = ''; }
     const v = nEl.value.trim();
     if (v && !/^SEM NOME/i.test(v) && !nEl.dataset.auto && /\s/.test(v)) return;
     if (h) h.textContent = 'Procurando o nome…';
     const p = await BD.rpc('pessoa_por_cpf', { p_cpf: d }).catch(() => null);
     if (soDigitos(c.value) !== d) return;
-    if (p && p.nome) { nEl.value = p.nome; nEl.dataset.auto = '1'; if (h) h.textContent = '✔ Nome encontrado na base.'; }
+    if (p && p.nome) {
+      nEl.value = p.nome;
+      nEl.dataset.auto = '1';
+      if (h) h.textContent = '✔ Nome encontrado na base.';
+    }
     else if (h) h.textContent = 'CPF não encontrado na base: digite o nome.';
+    // O nome pode ter mudado (encontrado, limpo ou digitado): a Unipessoal não depende do
+    // nome, mas o SUAS casa por ele. A consulta de alertas confere se o nome é o mesmo.
+    if (typeof Alertas !== 'undefined' && selecionada) selAlertas();
   }
 
   async function selAutoSalvar() {
@@ -266,7 +297,7 @@ const Atendimento = (() => {
     if (orientar) {
       if (!(await App.confirmar('Concluir ' + (x.nome || 'esta pessoa') + ' como ORIENTAÇÃO?\nEla sai da fila como ATENDIDO TRIAGEM / ORIENTAÇÃO e entra no REGISTRO como ORIENTAÇÕES TRIAGEM (atendimento administrativo seu). A observação vai junto.', 'Concluir como orientação'))) return;
       const r = await App.tarefa(() => BD.rpc('fila_orientacao', { p_chegada: x.id, p_texto: $('sobs').value.trim() }));
-      if (r) { App.aviso(r.mensagem || 'Orientação registrada.', 'ok'); selecionada = null; if (Fila.carregar) Fila.carregar(); App.ir('atendimento'); }
+      if (r) { if (typeof Alertas !== 'undefined') Alertas.limparHistorico(x.cpf); App.aviso(r.mensagem || 'Orientação registrada.', 'ok'); selecionada = null; if (Fila.carregar) Fila.carregar(); App.ir('atendimento'); }
     } else {
       const r = await App.tarefa(() => BD.rpc('fila_triar', { p_chegada: x.id, p_dados: selLer() }), 'Triagem salva.');
       if (r) { selecionada = null; if (Fila.carregar) Fila.carregar(); App.ir('atendimento'); }
@@ -334,6 +365,7 @@ const Atendimento = (() => {
       (a.descricao ? '<div class="sub" style="margin-top:8px;white-space:pre-wrap"><b>Observação da triagem:</b> ' + e(a.descricao) + '</div>' : '') +
       '<div class="linhaD"><details class="alD" id="descD"><summary><b>Descrição</b> <span id="descSum" class="sub">' + descSum() + '</span></summary>' +
       '<textarea id="desc" rows="3" maxlength="1500" placeholder="Vai para a coluna L do registro ao finalizar ou encaminhar">' + e(estado.desc || '') + '</textarea></details></div></div>' +
+      '<div class="card">' + Alertas.bloco() + '</div>' + Alertas.historicoBloco() +
 
       '<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0 0 6px;flex:1">Demandas</h3></div>' +
       [0, 1, 2, 3].map(i => '<div class="slot' + (slotVis(i) ? '' : ' hide') + '" id="slot' + i + '">' + slotHtml(i) + '</div>').join('') + '</div>' +
@@ -387,6 +419,9 @@ const Atendimento = (() => {
         if (b) { ev.preventDefault(); certExBusca(Number(b.dataset.ceq)); }
       }
     });
+
+    // Alertas e histórico da pessoa deste atendimento.
+    if (typeof Alertas !== 'undefined') Alertas.abrir(soDigitos(ativo.cpf), ativo.nome);
   }
 
   // ---------- slots ----------
@@ -759,6 +794,8 @@ const Atendimento = (() => {
   function fim(r) {
     const a = ativo;
     rascApagar(a.id);
+    // Finalizou: o histórico desta pessoa ganhou (ou mudou) um atendimento.
+    if (typeof Alertas !== 'undefined') Alertas.limparHistorico(a && a.cpf);
     App.aviso(r.mensagem || 'Pronto.', 'ok');
     recarregar();
   }

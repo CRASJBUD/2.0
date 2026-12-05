@@ -1,0 +1,37 @@
+/* =====================================================================================
+   alertas.css — o visual dos Alertas, do Histórico da pessoa e dos selos dos cartões
+   da fila. Copiado de aparencia/estilo-atual.css (a aparência de hoje), sem inventar.
+   O que já existe em fila.css/atendimento.css/base.css continua valendo (.alD, .stt,
+   .bol, .pr, .chips, .abrir, .spin); aqui ficam as classes próprias dos alertas.
+   ===================================================================================== */
+
+/* Barra colorida de um registro da Unipessoal/Averiguação e da Revisão (texto branco). */
+.al{display:flex;justify-content:space-between;gap:10px;padding:9px 14px;border-radius:12px;margin:6px 0;font-weight:600;color:#fff}
+
+/* Prontuário do SUAS: o "f" é a correspondência confirmada pelo CPF. */
+.pr.f{border-color:#a9dcc0;background:#eaf7f0}
+
+/* Selo do SUAS (confirmado em verde; possível em cinza). */
+.suas{font-size:12.5px;font-weight:600;border-radius:999px;padding:1px 9px;background:#e6f5ec;color:#1d5a35}
+.suas.p{background:#f3f4f7;color:#55585f}
+
+/* Texto secundário do histórico (a observação e os itens). */
+.cinzaL{color:#9a9ea8;font-size:13px}
+
+/* Cartão sem nenhum selo não deixa o espaço do .chips. */
+.chips:empty{display:none}
+
+/* Selos: REVISÃO (preto), Condicionalidade (azul) e o tipo Psico do histórico (roxo). */
+.tg.rev{background:#111;color:#fff;border-radius:5px;letter-spacing:.03em}
+.tg.cond{background:#e8f0ff;color:#24467a}
+.tg.psi{background:#f1e8fa;color:#6a3a96}
+
+/* As cores dos status (as mesmas do sistema atual). */
+.amarelo{background:#f6c90e}
+.laranja{background:#f07d12}
+.vermelho{background:#d32f2f}
+.verde{background:#2e9e56}
+.azul{background:#17316b}
+.cinza{background:#8a8f9c}
+.ciano{background:#06b0c8}
+.preto{background:#111}

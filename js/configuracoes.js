@@ -149,12 +149,14 @@ const Configuracoes = (() => {
   // =====================================================================================
   // Ajustes que são ID/link (modelos, planilhas, pasta) ou nome de aba
   // =====================================================================================
-  /** doc = modelo do Docs · planilha = ID de planilha · pasta = pasta do Drive · aba · outro. */
+  /** doc = modelo do Docs · planilha = ID de planilha · pasta = pasta do Drive · aba · curto · outro. */
   function cfgTipo(k) {
     if (/^MODELO_/.test(k)) return 'doc';
     if (/^ID_/.test(k)) return 'planilha';
     if (k === 'PASTA_TEMP') return 'pasta';
     if (/^ABA_/.test(k)) return 'aba';
+    // Coluna do CPF e primeira linha do histórico antigo: texto curto, pode ficar vazio (usa o padrão).
+    if (k === 'LEGADO_COL_CPF' || k === 'LEGADO_PRIMEIRA') return 'curto';
     return 'outro';
   }
   function cfgTexto(v) {
@@ -181,11 +183,15 @@ const Configuracoes = (() => {
     const t = cfgTipo(x.chave);
     const val = cfgTexto(x.valor);
     let mostrado = val, tg = 'az', link = '';
-    if (t !== 'outro') {
+    if (t === 'curto') {
+      // Coluna/primeira linha: mostra o valor (ou "padrão" quando vazio).
+      mostrado = val || 'padrão';
+      tg = val ? 'az' : '';
+    } else if (t !== 'outro') {
       const ok = !!val;
       mostrado = ok ? 'configurado' : 'vazio';
       tg = ok ? 'vd' : '';
-      if (ok && /^[A-Za-z0-9_-]+$/.test(val)) {
+      if (ok && (t === 'doc' || t === 'planilha' || t === 'pasta') && /^[A-Za-z0-9_-]+$/.test(val)) {
         link = ' <a class="abrir" href="' + e(cfgUrl(x.chave, val)) + '" target="_blank" rel="noopener">Abrir</a>';
       }
     }
@@ -203,7 +209,10 @@ const Configuracoes = (() => {
       : t === 'planilha' ? 'Cole o link da planilha (docs.google.com/spreadsheets/d/…) ou só o ID.'
         : t === 'pasta' ? 'Cole o link da pasta (drive.google.com/drive/folders/…) ou só o ID.'
           : t === 'aba' ? 'Nome exato da aba. Vazio = o padrão do sistema.'
-            : 'Chave ' + x.chave + (x.publico ? ' · todos os usuários leem' : ' · só o Adm lê');
+            : t === 'curto' ? (x.chave === 'LEGADO_COL_CPF'
+              ? 'Coluna do CPF na planilha (letra ou número). Vazio = C.'
+              : 'Primeira linha de dados da planilha. Vazio = 2.')
+              : 'Chave ' + x.chave + (x.publico ? ' · todos os usuários leem' : ' · só o Adm lê');
     return [{ k: 'valor', rot: x.rotulo || x.chave, tipo: tipo, larg: 2, dica: dica }];
   }
 

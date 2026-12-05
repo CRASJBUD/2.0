@@ -157,7 +157,8 @@ const Fila = (() => {
     const me = x.espera_min;
     const pr = prioDe(x);
     const sel = (typeof Atendimento !== 'undefined' && Atendimento.selecionadaId && Atendimento.selecionadaId() === x.id);
-    // "em triagem por fulano": presença do tempo real (canal em-triagem) — ainda não existe (parte futura).
+    // "em triagem com fulano": quem está com a triagem desta chegada aberta agora (presença do tempo real).
+    x.emTriagem = outrosEm(x.id);
     return '<div class="cd' + (x.triado ? '' : ' sem') + ' ' + clsW(me) + (sel ? ' sel' : '') + '" draggable="true" data-id="' + e(x.id) + '" title="Chegou às ' + e(horaDe(x.entrada)) +(x.obs ? ' · tem observação da triagem' : '') + '">' +
       '<div class="prio ' + pr[1] + ' drag"><span class="pp">' + e(pr[0]) + '</span><span class="pt">' + (x.tipo === 'PSICO' ? 'Psico' : 'Adm') + '</span>' +
       (me != null ? '<span class="pe ' + clsT(me) + '">⏱ ' + e(fmtT(me)) + '</span>' : '') + '<span class="pg" title="Arraste por esta faixa para mudar a ordem">⋮⋮</span></div>' +
@@ -362,6 +363,51 @@ const Fila = (() => {
       .subscribe();
   }
 
+  // ---------- "em triagem com fulano" (presença do tempo real) ----------
+  // Cada tela aberta avisa no canal 'em-triagem' qual chegada está triando agora (ou nenhuma).
+  // Não grava nada no banco: quando a pessoa fecha a página ou cai a internet, o Supabase tira
+  // a presença sozinho. Serve para duas pessoas não triarem a mesma chegada ao mesmo tempo.
+  let presenca = null, presOk = false, presQuero = null, presMinha = '';
+  let emTri = {};   // id da chegada → nomes de quem está com a triagem dela aberta (sem eu)
+  function assinarPresenca() {
+    if (presenca) return;
+    const u = App.ctx().usuario;
+    presMinha = String(u.id || u.login);
+    presenca = BD.cli.channel('em-triagem', { config: { presence: { key: presMinha } } });
+    presenca.on('presence', { event: 'sync' }, () => {
+      const st = presenca.presenceState();
+      const novo = {};
+      Object.keys(st).forEach(k => {
+        if (k === presMinha) return;   // eu mesmo (em outra aba do navegador) não conto
+        st[k].forEach(p => {
+          if (!p.chegada) return;
+          const l = novo[p.chegada] || (novo[p.chegada] = []);
+          if (l.indexOf(p.nome) < 0) l.push(p.nome);
+        });
+      });
+      emTri = novo;
+      if (dados) desenhaLista();
+      if (typeof Atendimento !== 'undefined' && Atendimento.presenca) Atendimento.presenca();
+    });
+    presenca.subscribe(st => {
+      presOk = st === 'SUBSCRIBED';
+      if (presOk) enviarPresenca();
+    });
+  }
+  function enviarPresenca() {
+    if (!presenca || !presOk) return;   // ao terminar de entrar no canal, manda o que ficou guardado
+    const u = App.ctx() && App.ctx().usuario;
+    presenca.track({ chegada: presQuero, nome: u ? String(u.nome || u.login).split(' ')[0] : '' }).catch(() => { });
+  }
+  // A triagem (atendimento.js) chama com o id da chegada ao abrir e com null ao sair.
+  function emTriagem(id) {
+    id = id || null;
+    if (id === presQuero) return;
+    presQuero = id;
+    enviarPresenca();
+  }
+  function outrosEm(id) { return emTri[id] || []; }
+
   // ---------- começo ----------
   let ligado = false;
   function iniciar() {
@@ -417,12 +463,15 @@ const Fila = (() => {
       });
     }
     assinar();
+    assinarPresenca();
     carregar();
   }
   function parar() {
     document.body.classList.remove('ok-fila', 'drawer');
     if (canal) { try { BD.cli.removeChannel(canal); } catch (e) { } canal = null; }
+    // Ao sair do sistema, some da lista "em triagem" dos outros.
+    if (presenca) { try { presenca.untrack(); BD.cli.removeChannel(presenca); } catch (e) { } presenca = null; presOk = false; presQuero = null; emTri = {}; }
   }
 
-  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos, desenhaFaixa, excluir, selecionar };
+  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos, desenhaFaixa, excluir, selecionar, emTriagem, outrosEm };
 })();

@@ -102,6 +102,7 @@ const Atendimento = (() => {
   // Boas-vindas (o que era a aba "Início").
   function inicio(el, ctx) {
     modo = 'ini';
+    if (Fila.emTriagem) Fila.emTriagem(null);
     rotuloAba(false);
     const u = ctx.usuario;
     const hoje = String(ctx.hoje || '').split('-').reverse().join('/');
@@ -126,6 +127,7 @@ const Atendimento = (() => {
     if (!el || !selecionada) return;
     modo = 'sel';
     rotuloAba(true);
+    if (Fila.emTriagem) Fila.emTriagem(selecionada.id);   // os outros veem "em triagem com …" no cartão
     const x = selecionada;
     el.innerHTML = '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Triagem e atendimento</h2>' +
       '<span id="triAutoH" class="sub"></span>' +
@@ -135,6 +137,7 @@ const Atendimento = (() => {
       '<label for="sst">Classificação</label><select id="sst"></select>' +
       '<label for="sobs">Observação da triagem <small style="font-weight:400">(segue para a descrição do atendimento)</small></label>' +
       '<textarea id="sobs" rows="2" maxlength="1500">' + e(x.obs || '') + '</textarea>' +
+      '<div id="sOutros" class="triL"></div>' +
       '<div id="hint" class="sub"></div>' +
       '<div class="acs"><button type="button" id="bAt" class="ok">Atender</button>' +
       '<button type="button" class="sec" id="sFinalizar">Finalizar triagem</button>' +
@@ -156,6 +159,15 @@ const Atendimento = (() => {
     $('sFinalizar').onclick = () => selSalvar(false);
     $('sOrient').onclick = () => selSalvar(true);
     $('sExcluir').onclick = excluirSel;
+    presenca();
+  }
+
+  // Aviso na própria triagem quando outra pessoa está com a mesma chegada aberta (o fila.js chama a cada mudança).
+  function presenca() {
+    const o = $('sOutros');
+    if (!o || modo !== 'sel' || !selecionada) return;
+    const n = Fila.outrosEm ? Fila.outrosEm(selecionada.id) : [];
+    o.textContent = n.length ? '⚠ Esta triagem também está aberta com ' + n.join(', ') + '.' : '';
   }
 
   // "Esta classificação é de outra área": o banco barra o puxar; aqui só avisa na tela.
@@ -262,6 +274,7 @@ const Atendimento = (() => {
   function desenhar() {
     if (!el || !meus.length) return;
     modo = 'atd';
+    if (Fila.emTriagem) Fila.emTriagem(null);
     rotuloAba(true);
     const tabs = meus.map(a =>
       '<button type="button" data-tab="' + e(a.id) + '"' + (a.id === ativo.id ? ' class="on"' : '') + '>' + e(a.nome) + '</button>').join('');
@@ -645,5 +658,5 @@ const Atendimento = (() => {
   App.registrar({ id: 'atendimento', titulo: 'Início', pode: () => true, abrir: abrir });
   // ativoId: quem está aberto na ficha agora (a faixa amarela usa para saber se você já está nele).
   // selecionadaId: quem está em triagem (o cartão da fila usa para o selo "sel").
-  return { abrir, ativoId: () => (modo === 'atd' && el && meus.length && ativo ? ativo.id : null), selecionadaId: () => (selecionada ? selecionada.id : null) };
+  return { abrir, ativoId: () => (modo === 'atd' && el && meus.length && ativo ? ativo.id : null), selecionadaId: () => (selecionada ? selecionada.id : null), presenca };
 })();

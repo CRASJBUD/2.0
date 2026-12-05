@@ -41,6 +41,8 @@ const App = (() => {
     v.abrir(el, ctx, dados);
     // Saindo da ficha, a faixa amarela volta a mostrar "Abrir".
     if (typeof Fila !== 'undefined' && Fila.desenhaFaixa) Fila.desenhaFaixa();
+    // Foi para outra aba (Usuários, Configurações…): já não está triando ninguém.
+    if (id !== 'atendimento' && typeof Fila !== 'undefined' && Fila.emTriagem) Fila.emTriagem(null);
   }
 
   // ---------- texto seguro ----------

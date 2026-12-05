@@ -52,6 +52,14 @@ button.vermelho:hover{background:#a51f1f}button.amarelo:hover{background:#e0b300
 .pr{border:1px solid var(--bd);border-radius:12px;padding:9px 12px;margin:6px 0;background:#fafafb}
 .pr.f{border-color:#a9dcc0;background:#eaf7f0}
 
+/* grade do pedido de visita: a mesma da Unipessoal de hoje (estilo-atual.css, .uniG/.uc).
+   3 colunas com linhas finas entre as células; rótulo pequeno em maiúsculas em cima do campo. */
+.uniG{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--bd);border-left:1px solid var(--bd);border-radius:10px;overflow:hidden;margin-top:8px;background:var(--card)}
+.uniG .uc{padding:6px 10px;border-right:1px solid var(--bd);border-bottom:1px solid var(--bd);min-width:0}.uc.s2{grid-column:span 2}.uc.s3{grid-column:span 3}
+.uc label{display:block;margin:0 0 3px;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut)}
+.uc input,.uc select,.uc textarea{margin:0}.uc textarea{resize:vertical;font:inherit}
+@media(max-width:600px){.uniG{grid-template-columns:1fr 1fr}.uc.s3{grid-column:span 2}}
+
 /* tabela de membros da Averiguação (membros 2 a 6) */
 .ctab{width:100%;border-collapse:collapse;font-size:14px}
 .ctab td,.ctab th{padding:2px 3px;text-align:left;vertical-align:top}

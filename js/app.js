@@ -18,7 +18,7 @@ const App = (() => {
   function abrir(c) {
     ctx = c;
     desenhaNav();
-    ir(atual && vistas.some(v => v.id === atual && v.pode(ctx.usuario)) ? atual : 'inicio');
+    ir(atual && vistas.some(v => v.id === atual && v.pode(ctx.usuario)) ? atual : 'atendimento');
   }
 
   function desenhaNav() {
@@ -37,6 +37,8 @@ const App = (() => {
     const el = $('vista');
     el.innerHTML = '';
     v.abrir(el, ctx, dados);
+    // Saindo da ficha, a faixa amarela volta a mostrar "Abrir".
+    if (typeof Fila !== 'undefined' && Fila.desenhaFaixa) Fila.desenhaFaixa();
   }
 
   // ---------- texto seguro ----------
@@ -165,24 +167,8 @@ const App = (() => {
   window.addEventListener('error', ev => logErro((ev.filename || '').split('/').pop() + ':' + (ev.lineno || ''), ev.message || ev.error));
   window.addEventListener('unhandledrejection', ev => logErro('promessa', (ev.reason && (ev.reason.stack || ev.reason.message)) || ev.reason));
 
-  return { registrar, abrir, ir, esc, aviso, ocupado, tarefa, janela, confirmar, formHtml, lerForm, logErro, ctx: () => ctx };
+  return { registrar, abrir, ir, esc, aviso, ocupado, tarefa, janela, confirmar, formHtml, lerForm, logErro, ctx: () => ctx, atual: () => atual };
 })();
 
-/* ---------- Tela "Início": boas-vindas e como usar ---------- */
-App.registrar({
-  id: 'inicio',
-  titulo: 'Início',
-  pode: () => true,
-  abrir(el, ctx) {
-    const u = ctx.usuario, e = App.esc;
-    const hoje = String(ctx.hoje || '').split('-').reverse().join('/');
-    el.innerHTML = '<div class="card"><h2>Olá, ' + e(String(u.nome || '').split(' ')[0]) + '!</h2>' +
-      '<p>Hoje: ' + e(hoje) + ' · Perfil: ' + e(u.perfil) + (u.nivel !== 'NORMAL' ? ' · ' + e(u.nivel) : '') + '</p></div>' +
-      '<div class="card"><h2>Como usar</h2>' +
-      '<ul style="margin:0;padding-left:20px;line-height:1.8">' +
-      '<li><b>Fila</b>: fica na gaveta à esquerda. Toque na tira para abri-la; clique em <b>Atender</b> para começar um atendimento, ou em <b>Triagem</b> para preencher a ficha.</li>' +
-      '<li><b>Adicionar</b>: o botão <b>+ Adicionar</b> (na gaveta) põe alguém na fila, orienta ou já atende na hora.</li>' +
-      '<li><b>Atendimento</b>: a aba aqui em cima mostra quem você está atendendo, com as demandas e os botões Finalizar, Encaminhar, Devolver e Orientação.</li>' +
-      '</ul></div>';
-  }
-});
+/* A tela "Início" e a "Atendimento" são uma só: sem atendimento aberto mostra o Início
+   (boas-vindas), com atendimento mostra a ficha. Fica em atendimento.js. */

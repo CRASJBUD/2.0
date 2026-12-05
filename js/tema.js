@@ -40,7 +40,7 @@ const Tema = (() => {
   // A barrinha de botões: sem fundo; o contorno de cada um é a cor do tema; o escolhido fica grosso.
   function btnHtml() {
     const cur = atual();
-    return '<div class="sub" style="width:100%;margin-bottom:2px">Tema</div><div class="temaBar">' +
+    return '<div class="temaRot">Tema</div><div class="temaBar">' +
       TEMAS.map(x => '<button type="button" class="' + (x[0] === cur ? 'on' : '') + '" style="--tc:' + COR[x[0]] + '" data-tema="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
   }
 

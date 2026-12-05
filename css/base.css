@@ -30,7 +30,10 @@ header b{font-size:18px}header small{color:var(--mut);display:block}
 .menu button{display:flex;align-items:center;gap:10px;width:100%;background:none;color:var(--tx);min-height:42px;padding:8px 12px;font-weight:550;border-radius:10px;text-align:left}
 .menu button:hover{background:var(--soft)}
 .menu hr{border:0;border-top:1px solid var(--bd);margin:4px 0}
-#bTema{display:flex;align-items:center;gap:10px;padding:6px 12px}
+.menu .ico{color:var(--pri2)}
+/* flex-wrap: o rótulo "Tema" ocupa a linha inteira e a barrinha vai embaixo (como hoje) */
+#bTema{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 12px}
+#bTema .temaRot{width:100%;margin-bottom:2px;color:var(--mut);font-size:14px}
 .temaBar{display:flex;flex-wrap:wrap;gap:4px;width:100%}
 .menu .temaBar button{flex:1 1 auto;width:auto;min-height:30px;padding:3px 8px;justify-content:center;background:none;color:var(--tx);border:1.5px solid var(--tc);border-radius:8px;font-size:12.5px;font-weight:550}
 .menu .temaBar button.on{border-width:3px;font-weight:700}
@@ -84,6 +87,8 @@ main{max-width:1150px;margin:0 auto;padding:16px;min-width:0;transition:margin-l
 .nav button{flex:1 1 auto;min-width:0;padding-left:10px;padding-right:10px;white-space:nowrap;background:transparent;color:#55585f;min-height:40px}
 .nav button:hover{background:#dfe1e7}.nav button.on{background:#fff;color:var(--tx);box-shadow:0 1px 4px rgba(0,0,0,.1)}
 html.t-sepia .nav,html.t-rose .nav,html.t-descanso .nav{background:var(--nav)}
+/* faixa amarela "você tem um atendimento aberto" (igual à de hoje): fica presa logo abaixo das abas */
+#meuAb{background:#fff4c9;border:1px solid #ecd27a;border-radius:14px;padding:8px 12px;margin-bottom:12px;font-size:14.5px;position:sticky;top:calc(var(--hh,60px) + var(--nh,0px) + 8px);z-index:4;box-shadow:0 4px 12px rgba(0,0,0,.08)}
 
 /* ===== Janela (modal), aviso (toast), selos, grades — iguais aos de hoje ===== */
 .modal{position:fixed;inset:0;background:rgba(20,25,40,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}

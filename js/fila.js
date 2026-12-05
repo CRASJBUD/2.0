@@ -169,7 +169,29 @@ const Fila = (() => {
     if (!el) return;
     el.classList.toggle('hide', !meu.length);
     if (meu.length) el.querySelector('b').textContent = 'Você está atendendo ' + meu.map(a => a.nome).join(', ');
+    desenhaFaixa(meu);
   }
+
+  // Faixa amarela no alto da tela (#meuAb), igual à de hoje: avisa que você tem um atendimento aberto,
+  // há quanto tempo, e tem o botão "Abrir" para voltar a ele. Na própria ficha, diz só "Em atendimento".
+  function tempoDe(min) { return min < 60 ? min + ' min' : Math.floor(min / 60) + 'h' + String(min % 60).padStart(2, '0'); }
+  function desenhaFaixa(meu) {
+    const f = $('meuAb');
+    if (!f) return;
+    if (!meu) meu = ((dados && dados.emAtendimento) || []).filter(a => a.minha);
+    f.classList.toggle('hide', !meu.length);
+    if (!meu.length) { f.innerHTML = ''; return; }
+    const m = meu[0];
+    const min = Math.max(0, Math.round((Date.now() - new Date(m.desde).getTime()) / 60000));
+    const aqui = App.atual() === 'atendimento' && typeof Atendimento !== 'undefined' && Atendimento.ativoId() === m.id;
+    f.innerHTML = '<span style="flex:1">' + (aqui ? 'Em atendimento' : 'Você tem um atendimento aberto com') + ' <b>' + e(m.nome) + '</b> · há ' + e(tempoDe(min)) +
+      (meu.length > 1 ? ' · e mais ' + (meu.length - 1) : '') + '</span>' +
+      (aqui ? '' : '<button type="button" class="sm" data-meuab="' + e(m.id) + '">Abrir</button>');
+    const b = f.querySelector('[data-meuab]');
+    if (b) b.onclick = () => App.ir('atendimento', { atdId: b.dataset.meuab });
+  }
+  // O "há X min" anda sozinho, mesmo sem a fila mudar.
+  setInterval(() => { if (dados) desenhaFaixa(); }, 60000);
 
   // ---------- ações ----------
   async function atender(id) {
@@ -303,7 +325,7 @@ const Fila = (() => {
     async function abrir(elemento, ctx, d) {
       el = elemento;
       const id = (d && d.chegadaId) || (d && d.chegada && d.chegada.id);
-      if (!id) return App.ir('inicio');
+      if (!id) return App.ir('atendimento');
       // acha a chegada na fila carregada (ou já veio no contexto)
       chegada = (d && d.chegada) || ((dados && dados.itens || []).find(i => i.id === id));
       if (!chegada) { await carregar(); chegada = (dados.itens || []).find(i => i.id === id); }
@@ -321,7 +343,7 @@ const Fila = (() => {
         '<div class="row fim"><button type="button" class="ok" id="tAtender">Atender</button>' +
         '<button type="button" class="sec" id="tOrient">Concluir como orientação</button>' +
         '<button type="button" id="tSalvar">Salvar triagem</button></div></div></div>';
-      el.querySelector('[data-voltar]').onclick = () => App.ir('inicio');
+      el.querySelector('[data-voltar]').onclick = () => App.ir('atendimento');
       el.querySelector('#tNome').oninput = salvarAuto;
       el.querySelector('#tCpf').oninput = () => { mascaraCpf('tCpf'); salvarAuto(); };
       el.querySelector('#tObs').oninput = salvarAuto;
@@ -335,12 +357,12 @@ const Fila = (() => {
         if (!ok) return;
         await esperaAuto();
         const r = await App.tarefa(() => BD.rpc('fila_orientacao', { p_chegada: chegada.id, p_texto: el.querySelector('#tObs').value.trim() }));
-        if (r) { App.aviso(r.mensagem || 'Orientação registrada.', 'ok'); await carregar(); App.ir('inicio'); }
+        if (r) { App.aviso(r.mensagem || 'Orientação registrada.', 'ok'); await carregar(); App.ir('atendimento'); }
       };
       el.querySelector('#tSalvar').onclick = async () => {
         await esperaAuto();
         const r = await App.tarefa(() => BD.rpc('fila_triar', { p_chegada: chegada.id, p_dados: ler() }));
-        if (r) { App.aviso(r.mensagem || 'Triagem salva.', 'ok'); await carregar(); App.ir('inicio'); }
+        if (r) { App.aviso(r.mensagem || 'Triagem salva.', 'ok'); await carregar(); App.ir('atendimento'); }
       };
     }
 
@@ -433,5 +455,5 @@ const Fila = (() => {
   // A triagem é uma "tela" que não aparece na barra (menu:false): só se entra clicando num cartão.
   App.registrar({ id: 'triage', titulo: 'Triagem', menu: false, pode: () => true, abrir: Triagem.abrir });
 
-  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos };
+  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos, desenhaFaixa: () => desenhaFaixa() };
 })();

@@ -61,7 +61,8 @@ const Atendimento = (() => {
     const r = await App.tarefa(() => BD.rpc('meus_atendimentos'));
     meus = (r && r.itens) || [];
     if (!meus.length) {
-      el.innerHTML = '<div class="card"><h2>Atendimento</h2><p class="sub">Toque em uma pessoa da fila para abrir a triagem e o atendimento.</p></div>';
+      // Sem atendimento aberto, esta aba é o "Início": boas-vindas e como usar.
+      inicio(el, ctx);
       return;
     }
     demandas = await Fila.demandas().catch(() => []);
@@ -70,8 +71,32 @@ const Atendimento = (() => {
     desenhar();
   }
 
+  // O nome da aba acompanha o estado: "Início" sem atendimento, "Atendimento" com atendimento aberto.
+  function rotuloAba(temAtd) {
+    const b = document.querySelector('#nav [data-v="atendimento"]');
+    if (b) b.textContent = temAtd ? 'Atendimento' : 'Início';
+    // A faixa amarela muda de "Abrir" para "Em atendimento" conforme a ficha mostrada.
+    if (typeof Fila !== 'undefined' && Fila.desenhaFaixa) Fila.desenhaFaixa();
+  }
+
+  // Boas-vindas (o que era a aba "Início").
+  function inicio(el, ctx) {
+    rotuloAba(false);
+    const u = ctx.usuario;
+    const hoje = String(ctx.hoje || '').split('-').reverse().join('/');
+    el.innerHTML = '<div class="card"><h2>Olá, ' + e(String(u.nome || '').split(' ')[0]) + '!</h2>' +
+      '<p>Hoje: ' + e(hoje) + ' · Perfil: ' + e(u.perfil) + (u.nivel !== 'NORMAL' ? ' · ' + e(u.nivel) : '') + '</p></div>' +
+      '<div class="card"><h2>Como usar</h2>' +
+      '<ul style="margin:0;padding-left:20px;line-height:1.8">' +
+      '<li><b>Fila</b>: fica na gaveta à esquerda. Toque na tira para abri-la; clique em <b>Atender</b> para começar um atendimento, ou em <b>Triagem</b> para preencher a ficha.</li>' +
+      '<li><b>Adicionar</b>: o botão <b>+ Adicionar</b> (na gaveta) põe alguém na fila, orienta ou já atende na hora.</li>' +
+      '<li><b>Atendimento</b>: esta aba mostra quem você está atendendo, com as demandas e os botões Finalizar, Encaminhar, Devolver e Orientação.</li>' +
+      '</ul></div>';
+  }
+
   function desenhar() {
     if (!el || !meus.length) return;
+    rotuloAba(true);
     const tabs = meus.map(a =>
       '<button type="button" data-tab="' + e(a.id) + '"' + (a.id === ativo.id ? ' class="on"' : '') + '>' + e(a.nome) + '</button>').join('');
     el.innerHTML = '<div class="ficha">' +
@@ -235,8 +260,11 @@ const Atendimento = (() => {
   function exUniHtml(i, m) {
     const ex = estado.ex[i] || (estado.ex[i] = {});
     const av = ex.aba === 'AVER', nAba = av ? 'AVERIGUAÇÃO' : 'UNIPESSOAL';
-    const t = (k, l, at) => '<div><label>' + l + '</label><input data-i="' + i + '" data-k="' + k + '" value="' + e(ex[k] || '') + '" ' + (at || '') + '></div>';
-    const sl = (k, l, lista) => '<div><label>' + l + '</label>' + selHtml(i, k, lista) + '</div>';
+    // Grade igual à da Unipessoal de hoje (.uniG): células .uc com rótulo pequeno em cima;
+    // "w" = quantas colunas (de 3) a célula ocupa.
+    const cel = (w, l, campo) => '<div class="uc' + (w > 1 ? ' s' + w : '') + '"><label>' + l + '</label>' + campo + '</div>';
+    const t = (k, l, at, w) => cel(w || 1, l, '<input data-i="' + i + '" data-k="' + k + '" value="' + e(ex[k] || '') + '" ' + (at || '') + '>');
+    const sl = (k, l, lista, w) => cel(w || 1, l, selHtml(i, k, lista));
 
     // "já consta na UNIPESSOAL": parte 8 (uniConsultarCpf). Enquanto não existe, fica vazio —
     // o pedido é só digitado. O quadro fica pronto para quando a consulta chegar.
@@ -244,12 +272,11 @@ const Atendimento = (() => {
     if (ex.jaConsta) {
       ja = '<div class="pr"><b>Este CPF já consta na ' + nAba + '</b> (linha ' + e(ex.jaConsta.linha) + ') · status atual: <b>' + e(ex.jaConsta.status || 'sem status') + '</b>' +
         (ex.jaConsta.atualizacao ? ' · última atualização ' + e(ex.jaConsta.atualizacao) : '') + '.<br>' +
-        '<small>Nenhuma linha nova será criada: a existente é atualizada com os dados abaixo.</small></div>' +
-        '<div class="g2">' + sl('statusExistente', 'Novo status da linha', UNI_LISTAS.STATUS) + '</div>';
+        '<small>Nenhuma linha nova será criada: a existente é atualizada com os dados abaixo.</small></div>';
     }
 
     // só na Averiguação: a coluna AB e a tabela de membros 2 a 6.
-    const abSel = av ? '<div><label>Averiguação / Revisão (coluna AB)</label><input data-i="' + i + '" data-k="tipoAver" value="' + e(ex.tipoAver || '') + '"></div>' : '';
+    const abSel = av ? t('tipoAver', 'Averiguação / Revisão (coluna AB)', '', 3) : '';
     const mb = ex.membros = ex.membros || [{}, {}, {}, {}, {}];
     const mbH = av ? '<h3 style="margin:10px 0 4px">Outros moradores (membros 2 a 6)</h3><div style="overflow:auto"><table class="ctab"><tr><th>Nº</th><th>Nome</th><th style="width:110px">Nascimento</th><th style="width:130px">CPF</th><th style="width:120px">Parentesco</th></tr>' +
       mb.map((x, k) => '<tr><td>' + (k + 2) + '</td>' +
@@ -266,14 +293,20 @@ const Atendimento = (() => {
       // 📎 Documentos: parte futura (escondido)
       '</div>' +
       ja +
-      '<div class="g2">' +
-      t('nome', 'Nome *') + t('cpf', 'CPF *', 'inputmode="numeric" maxlength="14"') +
-      t('mae', 'Nome da mãe') + t('nasc', 'Data de nascimento', 'inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa"') +
-      t('tel', 'Telefone', 'inputmode="tel" maxlength="15" placeholder="(00) 00000-0000"') + t('rua', 'Rua / logradouro') +
-      t('num', 'Número', 'maxlength="12"') + t('comp', 'Complemento') +
-      sl('bairro', 'Bairro', UNI_LISTAS.BAIRROS) + sl('setor', 'Setor responsável', UNI_LISTAS.SETOR) +
-      sl('situacao', 'Situação do benefício', UNI_LISTAS.SITUACAO) + sl('atualizacao', 'Atualização / inclusão', UNI_LISTAS.ATUALIZACAO) +
-      sl('motivo', 'Motivo da atualização / inclusão', UNI_LISTAS.MOTIVO) + t('motivacao', 'Motivação') +
+      // A grade segue a distribuição da Unipessoal de hoje (3 colunas):
+      // [status novo, só se já consta] · Nome (2) | CPF · Mãe (2) | Nascimento · Rua (2) | Número ·
+      // Complemento | Bairro | Telefone · Setor | Situação | Atualização · Motivo | Motivação (2) · [AB, na Averiguação]
+      '<div class="uniG">' +
+      (ex.jaConsta ? sl('statusExistente', 'Novo status da linha', UNI_LISTAS.STATUS, 3) : '') +
+      t('nome', 'Nome *', '', 2) + t('cpf', 'CPF *', 'inputmode="numeric" maxlength="14"') +
+      t('mae', 'Mãe', '', 2) + t('nasc', 'Nascimento', 'inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa"') +
+      t('rua', 'Rua / logradouro', '', 2) + t('num', 'Número', 'maxlength="12"') +
+      t('comp', 'Complemento') + sl('bairro', 'Bairro', UNI_LISTAS.BAIRROS) +
+      t('tel', 'Telefone', 'inputmode="tel" maxlength="15" placeholder="(00) 00000-0000"') +
+      sl('setor', 'Setor', UNI_LISTAS.SETOR) + sl('situacao', 'Situação', UNI_LISTAS.SITUACAO) +
+      sl('atualizacao', 'Atualização', UNI_LISTAS.ATUALIZACAO) +
+      sl('motivo', 'Motivo', UNI_LISTAS.MOTIVO) +
+      cel(2, 'Motivação', '<textarea data-i="' + i + '" data-k="motivacao" rows="2">' + e(ex.motivacao || '') + '</textarea>') +
       abSel +
       '</div>' + mbH + '</div>';
   }
@@ -434,11 +467,12 @@ const Atendimento = (() => {
     const r = await BD.rpc('meus_atendimentos');
     meus = (r && r.itens) || [];
     if (Fila.carregar) Fila.carregar();
-    if (!meus.length) { el.innerHTML = '<div class="card"><h2>Atendimento</h2><p class="sub">Toque em uma pessoa da fila para abrir a triagem e o atendimento.</p></div>'; return; }
+    if (!meus.length) { inicio(el, App.ctx()); return; }
     ativo = meus.find(x => x.id === (ativo && ativo.id)) || meus[meus.length - 1];
     desenhar();
   }
 
-  App.registrar({ id: 'atendimento', titulo: 'Atendimento', pode: () => true, abrir: abrir });
-  return { abrir };
+  App.registrar({ id: 'atendimento', titulo: 'Início', pode: () => true, abrir: abrir });
+  // ativoId: quem está aberto na ficha agora (a faixa amarela usa para saber se você já está nele).
+  return { abrir, ativoId: () => (el && meus.length && ativo ? ativo.id : null) };
 })();

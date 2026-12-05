@@ -101,8 +101,8 @@ const Fila = (() => {
 
   // ---------- tira (painel encolhido): contadores, clicando abre já filtrado ----------
   // A gaveta tem dois lados, como no sistema de hoje: "Fila" e "Histórico".
-  // O Histórico junta as telas de consulta que não ficam na barra de abas (por enquanto só
-  // Formulários; Dia, Histórico de atendimentos e ICOM entram aqui quando forem feitos).
+  // O Histórico junta as telas de consulta que não ficam na barra de abas: Dia, Atendimentos
+  // (visitas) e Formulários. O ICOM entra aqui quando for feito.
   // Cada item: [id da tela registrada no App, rótulo, explicação, rótulo curto da tira, ícone].
   const ICO = {
     hist: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
@@ -110,6 +110,7 @@ const Fila = (() => {
   };
   const HIST = [
     ['dia', 'Dia', 'Resumo · Finalizar o dia', 'Dia', 'hist'],
+    ['atendimentos', 'Atendimentos', 'Histórico · visitas', 'Atend.', 'hist'],
     ['formularios', 'Formulários', 'Gerados pelo sistema · gerar avulso', 'Form.', 'file']
   ];
   let lado = 'fila', ladoIntent = '', vistaAtual = '';

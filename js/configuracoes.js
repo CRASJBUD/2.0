@@ -15,10 +15,20 @@ const Configuracoes = (() => {
   const DESTINOS = [['', '— nenhum —'], ['CERT', 'CERT: linha nova em CERTIDÕES'], ['UNI', 'UNI: pedido na UNIPESSOAL'],
     ['CESTA', 'CESTA: DSF cesta básica'], ['FRALDA', 'FRALDA: DSF fralda'], ['ENTREGA_CERT', 'ENTREGA_CERT: registra entrega de certidão']];
 
-  // Cada parte: tabela, ordem, como mostrar a linha e os campos da janela.
+  // Ajustes que NÃO aparecem na tela. Os do histórico antigo servem só para a importação,
+  // que roda uma vez pelo editor do ajudante (ajImportarHistoricoAntigo). Depois de
+  // importado, não há o que mexer: escondidos, a tela fica mais limpa. Se um dia precisar,
+  // eles continuam no banco (Supabase → Table Editor → config).
+  const CFG_OCULTAS = ['ID_LEGADO', 'ABA_LEGADO', 'LEGADO_COL_CPF', 'LEGADO_PRIMEIRA'];
+
+  // Cada parte: nome do botão, explicação de uma linha, tabela, ordem, como mostrar a linha
+  // e os campos da janela. Os nomes falam do que a pessoa vê no dia a dia (revisão 05/12:
+  // "Classificações" e "Log" confundiam).
   const PARTES = {
     class: {
-      rot: 'Classificações', tabela: 'classificacoes', ordem: 'ordem',
+      rot: 'Status da fila', novoRot: '+ Novo status',
+      desc: 'As opções da triagem: em que fila a pessoa entra (Adm ou Psico), quem tem prioridade e o que vai sempre para o fim.',
+      tabela: 'classificacoes', ordem: 'ordem',
       linha: x => '<b>' + e(x.nome) + '</b><small>' + (x.tipo ? e(x.tipo) : 'status final') + ' · ordem ' + e(x.ordem) + '</small><div>' +
         (x.prioridade ? '<span class="tg am">prioridade</span>' : '') + (x.no_fim ? '<span class="tg">sempre no fim</span>' : '') +
         (x.espera ? '' : '<span class="tg vd">final</span>') + (x.ativa ? '' : '<span class="tg vm">desativada</span>') + '</div>',
@@ -35,7 +45,9 @@ const Configuracoes = (() => {
       novo: { tipo: 'ADM', ordem: 500, espera: true, ativa: true }
     },
     dem: {
-      rot: 'Demandas', tabela: 'demandas', ordem: 'ordem',
+      rot: 'Demandas', novoRot: '+ Nova demanda',
+      desc: 'O que pode ser escolhido no atendimento e o nome que vai para o REGISTRO da planilha.',
+      tabela: 'demandas', ordem: 'ordem',
       linha: x => '<b>' + e(x.nome) + '</b><small>' + e(x.tipo) + ' · ordem ' + e(x.ordem) + (x.formulario ? ' · formulário ' + e(x.formulario) : '') +
         (x.destino ? ' · destino ' + e(x.destino) : '') + '</small><div>' +
         (x.so_tecnico ? '<span class="tg ro">só técnico</span>' : '') + (x.so_observacao ? '<span class="tg">só observação</span>' : '') +
@@ -59,13 +71,16 @@ const Configuracoes = (() => {
       novo: { tipo: 'ADM', ordem: 500, ativa: true }
     },
     cfg: {
-      rot: 'Ajustes', tabela: 'config', ordem: 'grupo',
+      rot: 'Planilhas e modelos',
+      desc: 'Onde o sistema grava, quais modelos de formulário usa e alguns números da fila. Clique num grupo para abrir. Para trocar uma planilha ou modelo, cole o link do Google.',
+      tabela: 'config', ordem: 'grupo',
       linha: x => cfgLinha(x)
     },
     // Log: só leitura. Mostra as últimas 200 linhas (o que cada um fez + os erros ERRO_TELA, ERRO_AJUDANTE, ERRO_COPIA…).
-    log: { rot: 'Log' }
+    log: { rot: 'Registro de ações', desc: 'O que cada pessoa fez no sistema e os erros, do mais novo para o mais antigo. Só leitura.' }
   };
   let soErros = false;
+  const abertos = {};   // grupos de ajustes abertos (nome do grupo → true)
 
   function eu() { return (App.ctx() && App.ctx().usuario) || {}; }
   /** Pode mudar os ajustes? Adm E com a função "Configurações do sistema" (o banco confere de novo). */
@@ -76,6 +91,7 @@ const Configuracoes = (() => {
     el.innerHTML = App.cfgFaixa('config') + '<div class="card"><div class="row"><h2 class="cresce" style="margin:0">Ajustes do sistema</h2>' +
       '<button type="button" id="cNovo">+ Novo</button></div>' +
       '<div class="subnav" style="margin-top:12px">' + Object.keys(PARTES).map(k => '<button type="button" data-p="' + k + '">' + PARTES[k].rot + '</button>').join('') + '</div>' +
+      '<p class="sub" id="cDesc" style="margin:0 0 10px"></p>' +
       '<div id="cLista"><p class="mut">Carregando…</p></div></div>';
     el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => { parte = b.dataset.p; carregar(); }; });
     el.querySelector('#cNovo').onclick = () => editar(null);
@@ -89,6 +105,8 @@ const Configuracoes = (() => {
     el.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === parte));
     // Ajustes novos entram pelo SQL (cada chave é usada por algum código), então não há "+ Novo" ali.
     el.querySelector('#cNovo').classList.toggle('hide', parte === 'cfg' || parte === 'log');
+    el.querySelector('#cNovo').textContent = p.novoRot || '+ Novo';
+    el.querySelector('#cDesc').textContent = p.desc || '';
     if (parte === 'log') return carregarLog();
     const r = await App.tarefa(async () => {
       let q = BD.cli.from(p.tabela).select('*');
@@ -98,20 +116,36 @@ const Configuracoes = (() => {
       return data;
     });
     if (!r) return;
-    dados = r;
+    dados = parte === 'cfg' ? r.filter(x => CFG_OCULTAS.indexOf(x.chave) < 0) : r;
 
-    // Ajustes: agrupados por título; quem não tem a função CONFIG vê a lista sem Editar.
+    // Ajustes: um grupo fechado por assunto (Planilhas, Modelos, Fila…), com a contagem do que
+    // está preenchido no título. Abrir só o grupo que interessa deixa a tela curta. Quem não
+    // tem a função CONFIG vê a lista sem o botão Editar.
     if (parte === 'cfg') {
       const pode = temCfg();
       const aviso = pode ? '' : '<p class="sub" style="margin:8px 0">Para mudar os ajustes é preciso a função Configurações do sistema.</p>';
-      let ultimo = '';
-      const corpo = dados.map((x, i) => {
-        const cab = x.grupo !== ultimo ? '<h3 style="margin:16px 0 6px">' + e(x.grupo) + '</h3>' : '';
-        ultimo = x.grupo;
-        return cab + '<div class="lin"><div class="txt">' + PARTES.cfg.linha(x) + '</div>' +
-          (pode ? '<button type="button" class="sec sm" data-i="' + i + '">Editar</button>' : '') + '</div>';
+      const grupos = [];
+      dados.forEach((x, i) => {
+        let g = grupos[grupos.length - 1];
+        if (!g || g.nome !== x.grupo) { g = { nome: x.grupo, itens: [] }; grupos.push(g); }
+        g.itens.push(i);
+      });
+      const corpo = grupos.map(g => {
+        // Só os de ID/modelo/aba têm "preenchido ou não"; os outros (números, textos) sempre têm valor.
+        const contaveis = g.itens.filter(i => cfgTipo(dados[i].chave) !== 'outro');
+        const cheios = contaveis.filter(i => cfgTexto(dados[i].valor)).length;
+        const resumo = contaveis.length ? cheios + ' de ' + contaveis.length + ' preenchidos' : g.itens.length + ' ajuste' + (g.itens.length > 1 ? 's' : '');
+        return '<details class="alD cfgG"' + (abertos[g.nome] ? ' open' : '') + ' data-g="' + e(g.nome) + '">' +
+          '<summary><b>' + e(g.nome) + '</b> <span class="sub">· ' + e(resumo) + '</span></summary>' +
+          g.itens.map(i => '<div class="lin"><div class="txt">' + PARTES.cfg.linha(dados[i]) + '</div>' +
+            (pode ? '<button type="button" class="sec sm" data-i="' + i + '">Editar</button>' : '') + '</div>').join('') +
+          '</details>';
       }).join('');
       el.querySelector('#cLista').innerHTML = aviso + (dados.length ? corpo : '<p class="mut">Nada aqui ainda.</p>');
+      // Lembra quais grupos estão abertos (ao salvar, a lista é redesenhada).
+      el.querySelectorAll('#cLista details[data-g]').forEach(d => {
+        d.addEventListener('toggle', () => { abertos[d.dataset.g] = d.open; });
+      });
       if (pode) el.querySelectorAll('#cLista [data-i]').forEach(b => { b.onclick = () => editar(dados[Number(b.dataset.i)]); });
       return;
     }
@@ -179,25 +213,43 @@ const Configuracoes = (() => {
         : 'https://docs.google.com/spreadsheets/d/' + id;
   }
 
+  /**
+   * O rótulo guardado no banco junta o nome e o que acontece quando está vazio
+   * ("Aba do CONTROLE. Vazio = CONTROLE."). Na tela eles ficam separados: o nome em cima e,
+   * só quando o ajuste está vazio, "vazio: usa CONTROLE".
+   */
+  function cfgRotulo(x) {
+    const r = String(x.rotulo || x.chave);
+    const m = /^(.*?)\.?\s*Vazio\s*=\s*(.*?)\.?\s*$/i.exec(r);
+    let nome = m ? m[1] : r;
+    // "ID da planilha principal" → "Planilha principal": o "ID" é detalhe técnico.
+    nome = nome.replace(/^ID d[aoe]s?\s+(\S)/i, (s, l) => l.toUpperCase());
+    return { nome: nome, vazio: m ? m[2] : '' };
+  }
+
   function cfgLinha(x) {
     const t = cfgTipo(x.chave);
     const val = cfgTexto(x.valor);
-    let mostrado = val, tg = 'az', link = '';
-    if (t === 'curto') {
-      // Coluna/primeira linha: mostra o valor (ou "padrão" quando vazio).
-      mostrado = val || 'padrão';
-      tg = val ? 'az' : '';
-    } else if (t !== 'outro') {
-      const ok = !!val;
-      mostrado = ok ? 'configurado' : 'vazio';
-      tg = ok ? 'vd' : '';
-      if (ok && (t === 'doc' || t === 'planilha' || t === 'pasta') && /^[A-Za-z0-9_-]+$/.test(val)) {
-        link = ' <a class="abrir" href="' + e(cfgUrl(x.chave, val)) + '" target="_blank" rel="noopener">Abrir</a>';
+    const rot = cfgRotulo(x);
+    let estado;
+    if (t === 'outro') {
+      // Números e textos: mostra o valor. Uma lista (ex.: critérios de renda) só diz quantos itens tem.
+      estado = Array.isArray(x.valor) ? '<span class="tg az">lista com ' + x.valor.length + ' itens</span>'
+        : (x.valor && typeof x.valor === 'object') ? '<span class="tg az">vários valores</span>'
+          : '<span class="tg az">' + e(val) + '</span>';
+    } else if (!val) {
+      // Vazio não é erro: diz o que o sistema faz assim ("vazio → CONTROLE", "vazio → não consulta o SUAS").
+      estado = '<span class="tg">vazio</span>' + (rot.vazio ? ' <small>→ ' + e(rot.vazio) + '</small>' : '');
+    } else if (t === 'aba' || t === 'curto') {
+      estado = '<span class="tg vd">✔ ' + e(val) + '</span>';   // o nome da aba / a coluna: dá para ler
+    } else {
+      estado = '<span class="tg vd">✔ preenchido</span>';      // ID do Google: não adianta mostrar
+      if (/^[A-Za-z0-9_-]+$/.test(val)) {
+        estado += ' <a class="abrir" href="' + e(cfgUrl(x.chave, val)) + '" target="_blank" rel="noopener">Abrir</a>';
       }
     }
-    return '<b>' + e(x.rotulo || x.chave) + '</b><small>' + e(x.grupo) + ' · ' + e(x.chave) + '</small><div>' +
-      '<span class="tg ' + tg + '">' + e(mostrado) + '</span>' + link +
-      (x.publico ? '<span class="tg vd">todos leem</span>' : '<span class="tg">só Adm</span>') + '</div>';
+    // A chave técnica (ex.: ID_PRINCIPAL) fica só na dica do mouse: serve para suporte.
+    return '<b title="' + e(x.chave) + '">' + e(rot.nome) + '</b><div style="margin-top:2px">' + estado + '</div>';
   }
 
   // Campos da janela de um ajuste: o tipo do campo segue o tipo do valor guardado.
@@ -213,14 +265,15 @@ const Configuracoes = (() => {
               ? 'Coluna do CPF na planilha (letra ou número). Vazio = C.'
               : 'Primeira linha de dados da planilha. Vazio = 2.')
               : 'Chave ' + x.chave + (x.publico ? ' · todos os usuários leem' : ' · só o Adm lê');
-    return [{ k: 'valor', rot: x.rotulo || x.chave, tipo: tipo, larg: 2, dica: dica }];
+    return [{ k: 'valor', rot: cfgRotulo(x).nome, tipo: tipo, larg: 2, dica: dica }];
   }
 
   function editar(x) {
     const p = PARTES[parte], novo = !x;
     const cs = parte === 'cfg' ? cfgCampos(x) : p.campos;
     const v = novo ? Object.assign({}, p.novo) : Object.assign({}, x);
-    const j = App.janela('<h2>' + (novo ? 'Novo em ' + e(p.rot) : e(x.nome || x.rotulo || x.chave)) + '</h2>' + App.formHtml(cs, v) +
+    const titulo = novo ? (p.novoRot || '+ Novo').replace(/^\+\s*/, '') : parte === 'cfg' ? cfgRotulo(x).nome : (x.nome || x.chave);
+    const j = App.janela('<h2>' + e(titulo) + '</h2>' + App.formHtml(cs, v) +
       (parte !== 'cfg' && !novo ? '<div class="dica" style="margin-top:8px">Mudar o NOME não muda os atendimentos já gravados nem a lista da planilha.</div>' : '') +
       '<div class="row fim"><button type="button" class="sec" data-n>Cancelar</button><button type="button" data-s>Salvar</button></div>', true);
     j.el.querySelector('[data-n]').onclick = j.fechar;

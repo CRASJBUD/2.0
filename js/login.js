@@ -18,7 +18,19 @@ const Login = (() => {
     document.querySelectorAll('#telaLogin button').forEach(b => { b.disabled = sim; });
     if (comMarca !== false) Marca.modo($('marcaLogin'), sim ? 'load' : '');
   }
+  // O olho da senha. Com a senha à mostra, o olho aparece riscado (o desenho troca, e o
+  // título também, para quem usa leitor de tela).
+  const OLHO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const OLHO_RISCADO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+  function olho(b, ver) {
+    $(b.dataset.ver).type = ver ? 'text' : 'password';
+    b.innerHTML = ver ? OLHO_RISCADO : OLHO;
+    b.title = ver ? 'Esconder a senha' : 'Mostrar a senha';
+    b.setAttribute('aria-label', b.title);
+  }
   function mostraForm(id) {
+    // Ao trocar de formulário, as senhas voltam a ficar escondidas.
+    document.querySelectorAll('[data-ver]').forEach(b => olho(b, false));
     ['fEntrar', 'fTrocar', 'fEsqueci'].forEach(f => $(f).classList.toggle('hide', f !== id));
   }
 
@@ -194,11 +206,9 @@ const Login = (() => {
     $('bEsqueci').addEventListener('click', abreEsqueci);
     $('bVoltar').addEventListener('click', () => voltaLogin(''));
     document.querySelectorAll('[data-sair]').forEach(b => b.addEventListener('click', sair));
-    // Botão "mostrar/esconder" a senha.
+    // Botão do olho: mostra/esconde a senha.
     document.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => {
-      const i = $(b.dataset.ver), ver = i.type === 'password';
-      i.type = ver ? 'text' : 'password';
-      b.textContent = ver ? 'esconder' : 'mostrar';
+      olho(b, $(b.dataset.ver).type === 'password');
     }));
 
     if (!BD.carregou) return msg('mEntrar', 'Não deu para carregar a ligação com o banco. Confira a internet e recarregue a página.');

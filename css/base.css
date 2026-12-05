@@ -71,8 +71,9 @@ select.peq{width:auto;margin:0;padding:7px 10px;font-size:15px}
 .caixaLogin .rodape{display:flex;justify-content:center;margin-top:6px}
 .caixaLogin .versao{text-align:center;font-size:12px;color:var(--mut);margin-top:10px}
 .senhaLinha{position:relative}
-.senhaLinha input{padding-right:84px}
-.senhaLinha .ver{position:absolute;right:6px;top:10px;min-height:32px;padding:2px 10px;font-size:14px;background:none;color:var(--pri2)}
+.senhaLinha input{padding-right:52px}
+.senhaLinha .ver{position:absolute;right:6px;top:10px;min-height:32px;padding:2px 10px;font-size:14px;background:none;color:var(--pri2);display:flex;align-items:center}
+.senhaLinha .ver .ico{width:20px;height:20px;vertical-align:0}
 .senhaLinha .ver:hover{background:var(--soft)}
 
 /* ===== Contorno da área principal (igual ao de hoje: coluna única, até 1150px) =====
@@ -116,6 +117,10 @@ label.cb input{width:auto;margin:0}
 .subnav{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .subnav button{min-height:36px;padding:4px 14px;background:var(--soft);color:var(--pri2)}
 .subnav button.on{background:var(--pri);color:#fff}
+/* Configurações → Planilhas e modelos: um grupo fechado por assunto (abre com um clique) */
+.cfgG{border:1px solid var(--bd);border-radius:14px;padding:8px 12px;margin:0 0 8px;background:var(--card)}
+.cfgG>summary{padding:4px 0}
+.cfgG[open]>summary{margin-bottom:4px;border-bottom:1px solid var(--bd);padding-bottom:8px}
 
 /* ===== Barra fina de carregamento no topo (igual à de hoje) ===== */
 #carreg{position:fixed;top:0;left:0;right:0;height:3px;overflow:hidden;z-index:100;pointer-events:none}

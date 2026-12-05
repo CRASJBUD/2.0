@@ -470,11 +470,25 @@ const Atendimento = (() => {
     });
   }
 
+  // "Ver" um formulário gerado: refaz o PDF no ajudante. Enquanto abre, o botão mostra a
+  // rodinha e novos cliques são ignorados (senão cada clique abria mais uma janela).
+  // Trava de tempo de 90 s, igual à do "Gerar".
+  let verAbrindo = 0;
   async function verGerado(i) {
     const g = gerados[i];
     if (!g || typeof Form === 'undefined') return;
-    const r = await App.tarefa(() => BD.ajudante('formGerar', { id: g.id }));
-    if (r) Form.mostrarPdf(r, g.titulo || 'Formulário');
+    if (verAbrindo && Date.now() - verAbrindo < 90000) return;
+    verAbrindo = Date.now();
+    const b = document.querySelector('[data-vergerado="' + i + '"]');
+    const txt = b ? b.innerHTML : '';
+    if (b) { b.disabled = true; b.innerHTML = '<span class="spin"></span>Abrindo…'; }
+    try {
+      const r = await App.tarefa(() => BD.ajudante('formGerar', { id: g.id }));
+      if (r) Form.mostrarPdf(r, g.titulo || 'Formulário');
+    } finally {
+      verAbrindo = 0;
+      if (b && b.isConnected) { b.disabled = false; b.innerHTML = txt; }
+    }
   }
 
   // ---------- campos extras de cada demanda ----------

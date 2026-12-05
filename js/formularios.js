@@ -361,6 +361,7 @@ const Form = (() => {
 
   async function fecharComRascunho() {
     if (!P) { fecharJanela(); return; }
+    if (gerandoAgora(P)) return; // gerando: fechar agora deixaria o PDF sem ter onde aparecer
     rascPendente.cancelar();
     await salvarRascunho();
     fecharJanela();
@@ -545,11 +546,42 @@ const Form = (() => {
   // =====================================================================================
   // Gerar
   // =====================================================================================
+  /**
+   * A trava do "Gerar". Ficou tão rápido que dava para clicar de novo antes de terminar e
+   * criar vários formulários iguais. Enquanto gera:
+   *   • o botão fica cinza, com a rodinha e "Gerando…"; Cancelar e ✕ também travam;
+   *   • um segundo clique é ignorado (a marca fica no próprio P, ou seja, por formulário);
+   *   • trava de tempo: se algo ficar preso (rede caiu sem resposta), solta sozinha em 90 s
+   *     para a pessoa não ficar presa na janela.
+   */
+  const GERAR_TRAVA_MS = 90000;
+  function travaGerar(P0, sim) {
+    if (sim) {
+      P0.gerando = Date.now();
+      clearTimeout(P0.gerandoT);
+      P0.gerandoT = setTimeout(() => travaGerar(P0, false), GERAR_TRAVA_MS);
+    } else {
+      P0.gerando = 0;
+      clearTimeout(P0.gerandoT);
+    }
+    if (P0 !== P || !J.el) return; // a janela já fechou (deu certo): nada para desenhar
+    const b = $('#bGerar');
+    if (b) {
+      if (sim) b.dataset.txt = b.textContent;
+      b.disabled = !!sim;
+      b.innerHTML = sim ? '<span class="spin"></span>Gerando… (aguarde)' : App.esc(b.dataset.txt || b.textContent);
+    }
+    ['#bCanc', '#fecharX'].forEach(s => { const x = $(s); if (x) x.disabled = !!sim; });
+  }
+  // Ainda está gerando? (a trava de tempo também conta: depois de 90 s, libera)
+  const gerandoAgora = P0 => !!(P0 && P0.gerando && Date.now() - P0.gerando < GERAR_TRAVA_MS);
+
   async function gerar() {
-    if (!P) return;
+    if (!P || gerandoAgora(P)) return;
     psiColeta();
     if (T(P.p.nome).length < 2) return App.aviso('Informe o nome.', 'err');
     const P0 = P;
+    travaGerar(P0, true);
     const dados = {
       form: P0.form,
       pessoa: P0.p,
@@ -571,13 +603,16 @@ const Form = (() => {
       await geraSoPdf(P0);
     } finally {
       App.ocupado(false);
+      travaGerar(P0, false);
     }
   }
 
   async function tentarPdf() {
-    if (!P || !P.salvoId) return;
+    if (!P || !P.salvoId || gerandoAgora(P)) return;
+    const P0 = P;
+    travaGerar(P0, true);
     App.ocupado(true);
-    try { await geraSoPdf(P); } finally { App.ocupado(false); }
+    try { await geraSoPdf(P0); } finally { App.ocupado(false); travaGerar(P0, false); }
   }
 
   async function geraSoPdf(P0) {
@@ -587,7 +622,8 @@ const Form = (() => {
     } catch (err) {
       // O formulário JÁ está salvo: mostra o aviso e deixa repetir só o PDF (mesmo id).
       const b = J.el && $('#bGerar');
-      if (b) { b.textContent = '🖨 Tentar o PDF de novo'; b.onclick = tentarPdf; }
+      // dataset.txt = o texto que a trava devolve ao botão quando soltar.
+      if (b) { b.textContent = b.dataset.txt = '🖨 Tentar o PDF de novo'; b.onclick = tentarPdf; }
       return App.aviso('O formulário ficou salvo, mas o PDF não saiu: ' + (err && err.message || err), 'err');
     }
 

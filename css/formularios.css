@@ -1,0 +1,39 @@
+/* =====================================================================================
+   formularios.css — PARTE 3c: a janela do formulário e o visualizador de PDF.
+   Copiado do sistema atual (aparencia/estilo-atual.css). Não inventa estilo novo: o que
+   já existe ( .pr, .spin, .sub, .cd, .ctab… ) vem de atendimento.css/base.css.
+   ===================================================================================== */
+
+/* A grade de campos do formulário, na ordem do papel (uma tabela por linha). */
+.ftab{width:100%;border-collapse:collapse}
+.ftab td{padding:0 6px 0 0;vertical-align:top}
+.ftab label{font-size:12.5px;color:#6b6f78;font-weight:600}
+.ftab input,.ftab select,.ftab textarea{margin:2px 0 8px;padding:8px 10px;font-size:15px}
+
+/* Título de bloco ("CAMPO 1 · …") */
+.ftit{font-weight:700;margin:14px 0 6px;padding-bottom:3px;border-bottom:2px solid var(--bd);font-size:15px}
+
+/* As opções em caixinha (programas, benefícios) */
+.ck{display:inline-flex;align-items:center;gap:5px;margin:3px 12px 3px 0;font-weight:500;color:var(--tx)}
+.ck input{width:auto;margin:0}
+
+/* PDF desenhado com o PDF.js (fundo escuro, páginas brancas) */
+.pdfV{height:calc(100vh - 200px);min-height:300px;overflow:auto;background:#525659;border-radius:12px;margin-top:10px;padding:10px}
+.pdfV canvas{display:block;width:100%;max-width:820px;height:auto;margin:0 auto 10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+
+/* A barra de cima do visualizador fica parada enquanto o PDF rola */
+.verTopo{position:sticky;top:-1px;z-index:3;background:var(--card,#fff);padding:4px 0 6px}
+
+/* Link de baixar com cara de botão (igual ao .sec) */
+.btnL{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;min-height:46px;padding:9px 18px;border-radius:12px;background:#eef0f4;color:var(--pri2);text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btnL:hover{background:#e3e7ee}
+
+/* Com o formulário aberto, a gaveta da fila fica por cima da janela (como hoje) */
+body.frmAb #filaPainel,body.frmAb #bFila{z-index:56}
+
+/* No celular, cada linha do formulário vira uma lista de campos (não caberia lado a lado) */
+@media(max-width:760px){
+  .ftab,.ftab tbody{display:block}
+  .ftab tr{display:flex;flex-wrap:wrap;column-gap:6px}
+  .ftab td{flex:1 1 130px;width:auto!important;padding:0!important}
+}

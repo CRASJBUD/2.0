@@ -18,6 +18,7 @@ const Atendimento = (() => {
   let classes = [];     // classificações "que ficam na fila" (para encaminhar)
   let estado = null;    // rascunho em memória: { dem:[4 ids], ex:[4 dados], desc, enc }
   let certs = {};       // resultado da busca de certidões (id → certidão)
+  let gerados = {};     // formulário já gerado em cada slot: { [i]: { id, nomeArq } }
   let selecionada = null; // a chegada em triagem (rSel), quando não há atendimento aberto
   // O que a aba está mostrando agora: 'ini' (Início), 'sel' (triagem) ou 'atd' (ficha do atendimento).
   // A faixa amarela usa: com a triagem na tela, o atendimento aberto NÃO está à vista, e ela tem que mostrar "Abrir".
@@ -56,6 +57,8 @@ const Atendimento = (() => {
   function maskCpf(v) { const d = soDigitos(v).slice(0, 11); return d.length > 9 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/, '$1.$2.$3-$4') : d.length > 6 ? d.replace(/(\d{3})(\d{3})(\d{1,3})/, '$1.$2.$3') : d.length > 3 ? d.replace(/(\d{3})(\d{1,3})/, '$1.$2') : d; }
   function maskTel(v) { const d = soDigitos(v).slice(0, 11); return d.length > 10 ? d.replace(/(\d{2})(\d{5})(\d{1,4})/, '($1) $2-$3') : d.length > 6 ? d.replace(/(\d{2})(\d{4})(\d{1,4})/, '($1) $2-$3') : d.length > 2 ? d.replace(/(\d{2})(\d{1,5})/, '($1) $2') : d; }
   function maskData(v) { const d = soDigitos(v).slice(0, 8); return d.length > 4 ? d.replace(/(\d{2})(\d{2})(\d{1,4})/, '$1/$2/$3') : d.length > 2 ? d.replace(/(\d{2})(\d{1,2})/, '$1/$2') : d; }
+  // para comparar nomes sem acento/maiúscula (ex.: bairro digitado × lista)
+  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); }
   function debounce(fn, ms) {
     let t = null;
     const f = function () { const a = arguments; clearTimeout(t); t = setTimeout(() => { t = null; fn.apply(null, a); }, ms); };
@@ -276,6 +279,7 @@ const Atendimento = (() => {
   function desenhar() {
     if (!el || !meus.length) return;
     modo = 'atd';
+    gerados = {}; // trocou de pessoa/redesenhou: o "✔ gerado" do slot é só da janela aberta
     if (Fila.emTriagem) Fila.emTriagem(null);
     rotuloAba(true);
     const tabs = meus.map(a =>
@@ -285,7 +289,11 @@ const Atendimento = (() => {
       '<div id="atdFicha"></div></div>';
     // Antes de trocar de pessoa, grava o rascunho na hora: o salvamento normal espera 0,5 s,
     // e quem trocasse de aba logo depois de digitar perdia o finalzinho.
-    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { rascGravar(); ativo = meus.find(x => x.id === b.dataset.tab); desenhar(); });
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+      // Com o formulário aberto, trocar de pessoa esconderia o que está sendo digitado.
+      if (typeof Form !== 'undefined' && Form.aberto()) return App.aviso('Termine o formulário primeiro (ou feche a janela).', 'err');
+      rascGravar(); ativo = meus.find(x => x.id === b.dataset.tab); desenhar();
+    });
     desenhaFicha();
   }
 
@@ -357,6 +365,12 @@ const Atendimento = (() => {
       if (bOk) { certExOk(Number(bOk.dataset.ceok), Number(bOk.dataset.i)); return; }
       const bAba = ev.target.closest('[data-uniaba]');
       if (bAba) { uniAba(Number(bAba.dataset.uniaba), bAba.dataset.aba); return; }
+      const bCons = ev.target.closest('[data-consulta]');
+      if (bCons) { abreForm(Number(bCons.dataset.consulta), 'CONSULTA'); return; }
+      const bUni = ev.target.closest('[data-uni]');
+      if (bUni) { abreForm(Number(bUni.dataset.uni), 'UNICONS'); return; }
+      const bVer = ev.target.closest('[data-vergerado]');
+      if (bVer) { verGerado(Number(bVer.dataset.vergerado)); return; }
     });
     alvo.addEventListener('keydown', ev => {
       if (ev.key === 'Enter') {
@@ -376,8 +390,11 @@ const Atendimento = (() => {
       '<select id="dem' + i + '" data-i="' + i + '" aria-label="Demanda ' + (i + 1) + '"><option value="">— nenhuma —</option>' +
       lista.map(d => '<option value="' + d.id + '"' + (id === d.id ? ' selected' : '') + '>' + e(d.nome) + '</option>').join('') +
       '</select>' +
-      // 📄 Consulta Unipessoal: parte 3 (formulário) — escondido até existir
-      (m && m.destino === 'UNI' ? '<button type="button" class="sec sm hide" title="Opcional: abre a Consulta Unipessoal (parte 3)">📄 Consulta Unipessoal</button>' : '') +
+      // 📄 formulários desta parte: Formulário de Consulta (demanda com formulário CONSULTA)
+      // e Consulta Unipessoal (destino UNI). Os outros formulários são a 3d.
+      (m && m.formulario === 'CONSULTA' ? '<button type="button" class="sec sm" data-consulta="' + i + '" title="Abre o Formulário de Consulta">📄 Formulário de Consulta</button>' : '') +
+      (m && m.destino === 'UNI' ? '<button type="button" class="sec sm" data-uni="' + i + '" title="Opcional: abre a Consulta Unipessoal">📄 Consulta Unipessoal</button>' : '') +
+      (gerados[i] ? '<span class="sub" style="margin-left:8px">✔ gerado · <button type="button" class="lnk" data-vergerado="' + i + '">🖨 ver de novo</button></span>' : '') +
       '</div>';
     if (m && m.so_observacao && m.destino !== 'ENTREGA_CERT')
       h += '<div class="sub">Só gera o documento: não entra nas colunas de demanda do registro, vai para a descrição.</div>';
@@ -391,6 +408,7 @@ const Atendimento = (() => {
   function setDem(i, v) {
     const id = v ? Number(v) : null;
     estado.dem[i] = id;
+    delete gerados[i]; // trocou a demanda: o "gerado" do slot não vale mais
     const m = id ? demandaPorId(id) : null;
     // Unipessoal já preenche nome/CPF do atendimento (como hoje); o resto começa vazio.
     estado.ex[i] = (m && m.destino === 'UNI') ? { nome: ativo.nome, cpf: ativo.cpf || '' } : {};
@@ -399,6 +417,64 @@ const Atendimento = (() => {
     [0, 1, 2, 3].forEach(k => { const el = $('slot' + k); if (el) el.classList.toggle('hide', !slotVis(k)); });
     if (m && m.destino === 'ENTREGA_CERT') certExBusca(i);
     gravarDepois();
+  }
+
+  // ---------- formulários (parte 3c: Consulta e Consulta Unipessoal) ----------
+  function abreForm(i, fm) {
+    const m = demandaPorId(estado.dem[i]);
+    if (!m || !ativo) return;
+    if (typeof Form === 'undefined') return App.aviso('A tela de formulários não carregou. Recarregue a página.', 'err');
+    Form.abrir({
+      form: fm,
+      demanda: m.nome,
+      atendimento_id: ativo.id,
+      pessoa: { nome: ativo.nome, cpf: ativo.cpf },
+      desc: estado.desc,
+      extra: estado.ex[i] || {},
+      // A Observação do Formulário de Consulta e a Descrição do atendimento são a mesma coisa.
+      aoDescricao: txt => {
+        estado.desc = txt;
+        const d = $('desc'); if (d) d.value = txt;
+        const s = $('descSum'); if (s) s.textContent = descSum();
+        gravarDepois();
+      },
+      aoGerar: r => {
+        if (fm === 'CONSULTA') {
+          // a linha "Formulário de consulta: …" no fim da descrição, sem repetir
+          estado.desc = Form.consultaNaDesc(estado.desc, r.f);
+          const d = $('desc'); if (d) d.value = estado.desc;
+          const s = $('descSum'); if (s) s.textContent = descSum();
+        } else {
+          // Unipessoal: o que foi corrigido no formulário volta para o pedido do slot
+          const ex = estado.ex[i] || (estado.ex[i] = {});
+          const T = v => String(v == null ? '' : v).trim();
+          ['nome', 'mae', 'nasc', 'tel', 'rua', 'num', 'comp'].forEach(k => { if (T(r.p[k])) ex[k] = T(r.p[k]); });
+          if (T(r.p.cpf)) ex.cpf = T(r.p.cpf);
+          const bz = T(r.p.bairro).toUpperCase();
+          if (bz) {
+            const lb = (UNI_LISTAS.BAIRROS || []).find(x => norm(x) === norm(bz));
+            ex.bairro = lb || bz;
+          }
+          // a Observação vai para o fim da motivação ("dd/mm/aaaa texto", se já havia texto)
+          const ob = T(r.f.obs).replace(/\s+/g, ' ');
+          const mv = T(ex.motivacao);
+          if (ob && norm(mv).indexOf(norm(ob)) < 0) {
+            ex.motivacao = mv ? mv + '\n' + new Date().toLocaleDateString('pt-BR') + ' ' + ob : ob;
+          }
+          uniEndEx(i);
+        }
+        gerados[i] = { id: r.id, nomeArq: r.nomeArq || '', titulo: r.titulo || '' };
+        slotRe(i);
+        gravarDepois();
+      }
+    });
+  }
+
+  async function verGerado(i) {
+    const g = gerados[i];
+    if (!g || typeof Form === 'undefined') return;
+    const r = await App.tarefa(() => BD.ajudante('formGerar', { id: g.id }));
+    if (r) Form.mostrarPdf(r, g.titulo || 'Formulário');
   }
 
   // ---------- campos extras de cada demanda ----------

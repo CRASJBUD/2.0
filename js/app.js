@@ -86,15 +86,20 @@ const App = (() => {
 
   // ---------- janela (modal) ----------
   // Devolve { el, fechar }. Fecha com Esc ou clicando fora. "lg" = janela larga.
-  function janela(html, lg) {
+  // "fixa" = não fecha com Esc nem clicando fora (o formulário é longo: fechar sem querer
+  // perderia o que a pessoa digitou). Nada muda para as outras janelas.
+  function janela(html, lg, fixa) {
     const fundo = document.createElement('div');
     fundo.className = 'modal';
     fundo.innerHTML = '<div class="mbox' + (lg ? ' lg' : '') + '" role="dialog">' + html + '</div>';
     document.body.appendChild(fundo);
-    const fechar = () => { document.removeEventListener('keydown', tecla); fundo.remove(); };
-    const tecla = ev => { if (ev.key === 'Escape') fechar(); };
-    document.addEventListener('keydown', tecla);
-    fundo.addEventListener('mousedown', ev => { if (ev.target === fundo) fechar(); });
+    let tecla = null;
+    const fechar = () => { if (tecla) document.removeEventListener('keydown', tecla); fundo.remove(); };
+    if (!fixa) {
+      tecla = ev => { if (ev.key === 'Escape') fechar(); };
+      document.addEventListener('keydown', tecla);
+      fundo.addEventListener('mousedown', ev => { if (ev.target === fundo) fechar(); });
+    }
     const primeiro = fundo.querySelector('input:not([disabled]),select:not([disabled]),textarea');
     if (primeiro) setTimeout(() => primeiro.focus(), 30);
     return { el: fundo.querySelector('.mbox'), fechar };

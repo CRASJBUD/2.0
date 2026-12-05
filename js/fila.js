@@ -108,7 +108,10 @@ const Fila = (() => {
     hist: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
     file: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>'
   };
-  const HIST = [['formularios', 'Formulários', 'Gerados pelo sistema · gerar avulso', 'Form.', 'file']];
+  const HIST = [
+    ['dia', 'Dia', 'Resumo · Finalizar o dia', 'Dia', 'hist'],
+    ['formularios', 'Formulários', 'Gerados pelo sistema · gerar avulso', 'Form.', 'file']
+  ];
   let lado = 'fila', ladoIntent = '', vistaAtual = '';
 
   function rTira() {
@@ -246,10 +249,12 @@ const Fila = (() => {
         return '<div class="cd at"><b>' + e(x.nome) + '</b>' +
           '<div class="chips"><span class="aberto ' + clsT(mm) + '">' + e(x.servidor) + ' · há ' + e(fmtT(mm)) + '</span></div>' +
           (x.minha ? '<div class="acs"><button type="button" class="sm" data-meuab="' + e(x.id) + '">Abrir</button></div>'
-            : '<button type="button" class="sec sm" data-assumir="' + e(x.id) + '">Assumir</button>') + '</div>';
+            : '<div class="acs"><button type="button" class="sec sm" data-assumir="' + e(x.id) + '">Assumir</button>' +
+              '<button type="button" class="ghost sm" data-encerrar="' + e(x.id) + '" title="Encerrar sem demandas (vai para o REGISTRO)">Encerrar</button></div>') + '</div>';
       }).join('') : '<p class="sub">Ninguém em atendimento agora.</p>';
       el.querySelectorAll('[data-meuab]').forEach(b => b.onclick = () => App.ir('atendimento', { atdId: b.dataset.meuab }));
       el.querySelectorAll('[data-assumir]').forEach(b => b.onclick = () => assumir(b.dataset.assumir));
+      el.querySelectorAll('[data-encerrar]').forEach(b => b.onclick = () => encerrarOutro(b.dataset.encerrar));
       return;
     }
     // A lista fica sempre aberta, como no sistema de hoje (o "Recolher / Ver fila" foi tirado lá).
@@ -280,6 +285,17 @@ const Fila = (() => {
   async function assumir(id) {
     const r = await App.tarefa(() => BD.rpc('atd_assumir', { p_atd: id }), 'Atendimento assumido.');
     if (r) { await carregar(); App.ir('atendimento'); }
+  }
+  // Encerrar o atendimento aberto de OUTRA pessoa, sem demandas (Parte 5a). O Irving pediu:
+  // qualquer usuário pode; o banco registra quem encerrou na descrição e no log. O atendimento
+  // vai para o REGISTRO com G..J vazios e a pessoa fica ATENDIDA.
+  async function encerrarOutro(id) {
+    const ok = await App.confirmar('Encerrar este atendimento sem demandas? ' +
+      'Ele vai para o REGISTRO com a observação de que não foi finalizado por quem atendia, e quem encerrou fica registrado.',
+      'Encerrar sem demandas', true);
+    if (!ok) return;
+    const r = await App.tarefa(() => BD.rpc('atd_finalizar_outro', { p_atendimento: id }));
+    if (r) { await carregar(); App.aviso(r.mensagem || 'Atendimento encerrado.', 'ok'); }
   }
   // Excluir da fila (chamado pela triagem, no atendimento.js).
   async function excluir(id) {

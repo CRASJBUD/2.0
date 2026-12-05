@@ -10,7 +10,6 @@ const Fila = (() => {
 
   let dados = null;         // o que fila_hoje() devolveu
   let filtro = 'todos';     // 'tri' | 'adm' | 'psico' | 'todos' | 'ab' (Abertos)
-  let la = true;            // lista aberta (o botão "＋ Ver fila" recolhe)
   let canal = null;         // assinatura do tempo real
   let _class = null, _dem = null;
 
@@ -171,7 +170,7 @@ const Fila = (() => {
   function desenhaLista() {
     const el = $('prox');
     if (!el) return;
-    $('bAuto').classList.toggle('hide', !dados.manual || !la);
+    $('bAuto').classList.toggle('hide', !dados.manual);
     // Abertos: no lugar da fila, mostra quem está sendo atendido agora.
     if (filtro === 'ab') {
       const ab = dados.emAtendimento || [];
@@ -186,21 +185,12 @@ const Fila = (() => {
       el.querySelectorAll('[data-assumir]').forEach(b => b.onclick = () => assumir(b.dataset.assumir));
       return;
     }
+    // A lista fica sempre aberta, como no sistema de hoje (o "Recolher / Ver fila" foi tirado lá).
     const lst = filtraLista();
-    if (la) {
-      el.innerHTML = lst.length ? '<div id="lista">' + lst.map((x, i) => cardFila(x, i)).join('') + '</div>' : '<p class="sub">Ninguém aguardando neste tipo.</p>';
-      el.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => selecionar(b.dataset.sel));
-      ligaArrastar(el.querySelector('#lista') || el);
-      $('bLista').innerHTML = '－ Recolher';
-    } else {
-      const x = lst[0];
-      el.innerHTML = x ? cardFila(x, 0) : '<p class="sub">Ninguém aguardando neste tipo.</p>';
-      if (x) { el.querySelector('[data-sel]').onclick = () => selecionar(x.id); ligaArrastar(el); }
-      $('bLista').innerHTML = '＋ Ver fila <span class="bdg">' + lst.length + '</span>';
-    }
+    el.innerHTML = lst.length ? '<div id="lista">' + lst.map((x, i) => cardFila(x, i)).join('') + '</div>' : '<p class="sub">Ninguém aguardando neste tipo.</p>';
+    el.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => selecionar(b.dataset.sel));
+    ligaArrastar(el.querySelector('#lista') || el);
   }
-
-  function toggleLista() { la = !la; try { localStorage.setItem('cras_fila_lista', la ? '1' : '0'); } catch (e2) { } desenhaLista(); }
 
   // ---------- selecionar (abre a triagem na área principal) ----------
   function selecionar(id) {
@@ -244,15 +234,13 @@ const Fila = (() => {
     const raiz = $('prox');
     if (!listaEl || !raiz) return;
     const cards = listaEl.querySelectorAll('.cd[draggable]');
-    // Também só com a lista aberta: recolhida, só aparece 1 cartão, e o "soltar" mandaria ao banco uma ordem
-    // com uma pessoa só (o banco ligaria a ordem manual e o resto da fila ficaria sem posição).
-    if (filtro !== 'todos' || !la) { cards.forEach(cd => cd.setAttribute('draggable', 'false')); return; }
+    if (filtro !== 'todos') { cards.forEach(cd => cd.setAttribute('draggable', 'false')); return; }
     // O "soltar" é ligado UMA vez só no #prox (que não é recriado): a lista é redesenhada a cada
     // mudança da fila (tempo real), e ligar de novo a cada desenho mandava dezenas de pedidos iguais.
     if (!raiz.dataset.arrastarLigado) {
       raiz.dataset.arrastarLigado = '1';
       raiz.addEventListener('dragend', async () => {
-        if (filtro !== 'todos' || !la) return;
+        if (filtro !== 'todos') return;
         const ids = Array.from(raiz.querySelectorAll('.cd')).map(c => c.dataset.id);
         const original = (dados.itens || []).map(i => i.id);
         if (ids.join() === original.join()) return;
@@ -412,7 +400,6 @@ const Fila = (() => {
   let ligado = false;
   function iniciar() {
     document.body.classList.add('ok-fila');
-    try { la = localStorage.getItem('cras_fila_lista') !== '0'; } catch (e2) { }
     if (!ligado) {
       ligado = true;
       // abre/fecha a gaveta: com mouse, ao passar por cima (0,14 s) e fecha ao sair (0,3 s); toque, pelo clique.
@@ -455,8 +442,7 @@ const Fila = (() => {
       classificacoes(true).then(cs => {
         $('ncl').innerHTML = '<option value="">— triagem depois —</option>' + cs.map(c => '<option value="' + c.id + '">' + e(c.nome) + '</option>').join('');
       }).catch(() => { });
-      // lista: Recolher / Ver fila + voltar à ordem automática
-      $('bLista').addEventListener('click', toggleLista);
+      // voltar à ordem automática
       $('bAuto').addEventListener('click', async () => {
         const r = await App.tarefa(() => BD.rpc('fila_restaurar'), 'Ordem automática.');
         if (r) { dados = r; desenhar(); }

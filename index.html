@@ -117,8 +117,9 @@
           <!-- Reunião (parte futura): escondido -->
           <button type="button" class="pill hide" id="bReu" title="Reunião (parte futura)">Reunião</button>
           <span style="flex:1"></span>
-          <button type="button" class="pill ic" id="bAdd" title="Adicionar nome à fila">＋</button>
-          <button type="button" class="pill ic" id="bAtu" title="Atualizar">⟳</button>
+          <!-- ícones desenhados (os mesmos de hoje): os caracteres "＋"/"⟳" da fonte ficavam fora do centro do botão -->
+          <button type="button" class="pill ic" id="bAdd" title="Adicionar nome à fila"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" class="pill ic" id="bAtu" title="Atualizar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg></button>
         </div>
         <div id="bolha" class="bolha hide">
           <label for="cpf">CPF</label>
@@ -137,8 +138,8 @@
         </div>
         <div class="ptabs" id="ptabs"></div>
         <button type="button" class="sec sm hide" id="bAuto">Voltar à ordem automática</button>
+        <!-- a lista fica sempre aberta (o "Recolher / Ver fila" foi tirado no sistema de hoje) -->
         <div id="prox"></div>
-        <div class="mais"><button type="button" class="sec" id="bLista">＋</button></div>
       </div>
     </div>
   </aside>

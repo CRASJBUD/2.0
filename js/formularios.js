@@ -882,8 +882,10 @@ const Form = (() => {
       if (o.uni) f.mUni = true;
       if (o.aver) f.mAver = true;
     } else if (o.form === 'EXCFAM' || o.form === 'EXCPES') {
-      f.codfam = pp.codfam || '';
-      f.nisRf = pp.nis || '';
+      // O código familiar e o NIS podem ter vindo do último formulário: quando a pessoa
+      // ainda não tem, o que veio fica (não apaga).
+      f.codfam = pp.codfam || f.codfam || '';
+      f.nisRf = pp.nis || f.nisRf || '';
       f.dataExc = d.hoje;
       if (o.desc) f.obs = o.desc;
     }
@@ -908,9 +910,29 @@ const Form = (() => {
     if (o.form === 'CERT' && !d.ultimo) P.rnAuto = f.rNome; // certidão nova: o nome acompanha o cônjuge/tipo
     P.chave = o.form + '|' + (cpfDig(pp.cpf).length === 11 ? cpfDig(pp.cpf) : nrm(pp.nome)) + '|' + (o.atendimento_id || '');
 
+    // Editar um formulário já gerado (Histórico → Editar): os campos do formulário antigo
+    // TROCAM os deste (não mesclam — um campo vazio no antigo não pode herdar o valor do
+    // último formulário). Gerar de novo cria um formulário NOVO; o antigo fica na lista.
+    if (o.editar) {
+      P.f = Object.assign({}, o.editar.f || {});
+      if (o.editar.p) P.p = Object.assign({}, P.p, o.editar.p);
+      if (o.editar.comp) P.comp = Object.assign({ membros: [], moradia: {}, beneficios: [], benOutro: '' }, o.editar.comp);
+      P.rnAuto = undefined;
+      P.edit = 1;
+      // Certidão de familiar: os dados do familiar JÁ são os do formulário antigo.
+      // Sem esta marca, o certFamSync acharia que o "familiar" acabou de ser marcado e apagaria tudo.
+      P.famLimpo = !!P.f.familiar;
+    }
+
     // Desenha primeiro (se a pergunta do rascunho for fechada com Esc, o formulário já está
     // na tela e utilizável) e só então procura o rascunho dos últimos 3 dias.
     psiDesenha();
+
+    // Editando: é uma escolha explícita, não pergunta do rascunho.
+    if (o.editar) {
+      App.aviso('Formulário de ' + (o.editar.em || '') + ' carregado: ajuste o que precisar e gere de novo.', 'ok');
+      return;
+    }
 
     const rc = await BD.rpc('rascunho_ler', { p_chave: P.chave }).catch(() => null);
     if (rc && rc.dados && P) {
@@ -921,6 +943,7 @@ const Form = (() => {
         if (rc.dados.f) P.f = Object.assign({}, rc.dados.f);
         if (rc.dados.comp) P.comp = Object.assign({ membros: [], moradia: {}, beneficios: [], benOutro: '' }, rc.dados.comp);
         P.rnAuto = undefined;
+        P.famLimpo = !!P.f.familiar; // o rascunho já tem os dados do familiar (não apagar)
         // Rascunho antigo da Consulta Unipessoal pode ter moradores de uma Averiguação:
         // na Unipessoal (mora sozinho) eles não vão para o papel.
         if (P.form === 'UNICONS' && !P.aver) {
@@ -1080,6 +1103,14 @@ const Form = (() => {
     if (T(P.p.nome).length < 2) return App.aviso('Informe o nome.', 'err');
     const P0 = P;
     if (P0.form === 'CERT') certGuardaPais(P0);
+    // Exclusões: o código familiar / NIS digitados no formulário servem para vários outros
+    // (Consulta, Desligamento, Transferência, Campo). Guarda na pessoa, sem sobrescrever
+    // o que ela já tem.
+    if (P0.form === 'EXCFAM' || P0.form === 'EXCPES') {
+      const cf = T(P0.f.codfam), nf = T(P0.f.nisRf);
+      if (cf && !T(P0.p.codfam)) P0.p.codfam = cf;
+      if (nf && !T(P0.p.nis)) P0.p.nis = nf;
+    }
     travaGerar(P0, true);
     const dados = {
       form: P0.form,
@@ -1255,6 +1286,7 @@ const Form = (() => {
     mostrarPdf: mostrarPdf,
     aberto: () => !!P,
     consultaNaDesc: consultaNaDesc,
-    titulo: fm => (PSI_DEF[fm] ? PSI_DEF[fm].t : '')
+    titulo: fm => (PSI_DEF[fm] ? PSI_DEF[fm].t : ''),
+    tipos: () => Object.keys(PSI_DEF)
   };
 })();

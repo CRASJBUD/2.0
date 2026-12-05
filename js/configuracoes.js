@@ -69,12 +69,13 @@ const Configuracoes = (() => {
 
   function abrir(elemento) {
     el = elemento;
-    el.innerHTML = '<div class="card"><div class="row"><h2 class="cresce" style="margin:0">Configurações</h2>' +
+    el.innerHTML = App.cfgFaixa('config') + '<div class="card"><div class="row"><h2 class="cresce" style="margin:0">Ajustes do sistema</h2>' +
       '<button type="button" id="cNovo">+ Novo</button></div>' +
       '<div class="subnav" style="margin-top:12px">' + Object.keys(PARTES).map(k => '<button type="button" data-p="' + k + '">' + PARTES[k].rot + '</button>').join('') + '</div>' +
       '<div id="cLista"><p class="mut">Carregando…</p></div></div>';
     el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => { parte = b.dataset.p; carregar(); }; });
     el.querySelector('#cNovo').onclick = () => editar(null);
+    App.cfgLiga(el);
     carregar();
   }
 
@@ -163,6 +164,7 @@ const Configuracoes = (() => {
     };
   }
 
-  App.registrar({ id: 'config', titulo: 'Configurações', pode: u => u.adm, abrir: abrir });
+  // menu: false = fora da barra de abas; abre pelo menu da conta → Configurações (como hoje).
+  App.registrar({ id: 'config', titulo: 'Configurações', pode: u => u.adm, abrir: abrir, menu: false });
   return { carregar };
 })();

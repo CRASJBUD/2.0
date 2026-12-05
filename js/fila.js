@@ -100,23 +100,88 @@ const Fila = (() => {
   }
 
   // ---------- tira (painel encolhido): contadores, clicando abre já filtrado ----------
+  // A gaveta tem dois lados, como no sistema de hoje: "Fila" e "Histórico".
+  // O Histórico junta as telas de consulta que não ficam na barra de abas (por enquanto só
+  // Formulários; Dia, Histórico de atendimentos e ICOM entram aqui quando forem feitos).
+  // Cada item: [id da tela registrada no App, rótulo, explicação, rótulo curto da tira, ícone].
+  const ICO = {
+    hist: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+    file: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>'
+  };
+  const HIST = [['formularios', 'Formulários', 'Gerados pelo sistema · gerar avulso', 'Form.', 'file']];
+  let lado = 'fila', ladoIntent = '', vistaAtual = '';
+
   function rTira() {
     const ti = $('filaTira');
     if (!ti || !dados) return;
     const R = dados.resumo || {}, it = dados.itens || [], ab = dados.emAtendimento || [];
-    const grp = { tri: it.filter(x => !x.triado), adm: it.filter(x => x.tipo === 'ADM'), psico: it.filter(x => x.tipo === 'PSICO'), todos: it };
-    const dot = k => { const c = grp[k].map(x => clsT(x.espera_min)); return c.includes('vm') ? '<i class="ndot vm" title="Espera acima do limite"></i>' : c.includes('am') ? '<i class="ndot am" title="Espera longa"></i>' : ''; };
-    ti.innerHTML = [['tri', 'Tri.', R.semTriagem], ['adm', 'Adm.', R.adm], ['psico', 'Psico', R.psico], ['todos', 'Todos', R.total], ['ab', 'Abert.', ab.length]]
-      .map(t => '<button type="button" class="' + (filtro === t[0] ? 'on' : '') + '" data-tira="' + t[0] + '" title="' + (t[0] === 'ab' ? 'Em atendimento agora' : t[1]) + '">' + (t[0] === 'ab' ? '' : dot(t[0])) + '<b>' + t[2] + '</b><span>' + t[1] + '</span></button>').join('');
-    ti.querySelectorAll('[data-tira]').forEach(b => b.addEventListener('click', () => abreFila(b.dataset.tira)));
+    const sep = '<div class="ft-sep"></div>';
+    if (lado === 'hist') {
+      // Lado Histórico: em cima o botão "Fila" (pintado pela espera), depois os atalhos.
+      const w = dados.cor || 'ok';
+      ti.innerHTML = '<button type="button" class="ft-f f-' + w + '" data-lado="fila" title="Abrir a fila"><b>' + (R.total || 0) + '</b><span>Fila</span></button>' + sep +
+        HIST.map(h => '<button type="button" class="ft-i' + (vistaAtual === h[0] ? ' on' : '') + '" data-hv="' + h[0] + '" title="' + h[1] + '">' + ICO[h[4]] + '<span>' + h[3] + '</span></button>').join('');
+    } else {
+      const grp = { tri: it.filter(x => !x.triado), adm: it.filter(x => x.tipo === 'ADM'), psico: it.filter(x => x.tipo === 'PSICO'), todos: it };
+      const dot = k => { const c = grp[k].map(x => clsT(x.espera_min)); return c.includes('vm') ? '<i class="ndot vm" title="Espera acima do limite"></i>' : c.includes('am') ? '<i class="ndot am" title="Espera longa"></i>' : ''; };
+      ti.innerHTML = '<button type="button" class="ft-f f-hist" data-lado="hist" title="Abrir o Histórico (Formulários)">' + ICO.hist + '<span>Hist.</span></button>' + sep +
+        [['tri', 'Tri.', R.semTriagem], ['adm', 'Adm.', R.adm], ['psico', 'Psico', R.psico], ['todos', 'Todos', R.total], ['ab', 'Abert.', ab.length]]
+          .map(t => '<button type="button" class="' + (filtro === t[0] ? 'on' : '') + '" data-tira="' + t[0] + '" title="' + (t[0] === 'ab' ? 'Em atendimento agora' : t[1]) + '">' + (t[0] === 'ab' ? '' : dot(t[0])) + '<b>' + t[2] + '</b><span>' + t[1] + '</span></button>').join('');
+    }
+    // Passar o mouse num botão já diz qual lado abrir (a gaveta abre sozinha ao passar por cima).
+    ti.querySelectorAll('[data-tira]').forEach(b => { b.addEventListener('mouseenter', () => { ladoIntent = 'fila'; }); b.addEventListener('click', () => abreFila(b.dataset.tira)); });
+    ti.querySelectorAll('[data-lado]').forEach(b => {
+      b.addEventListener('mouseenter', () => { ladoIntent = b.dataset.lado; });
+      b.addEventListener('click', () => b.dataset.lado === 'hist' ? abreHist() : abreFila());
+    });
+    ti.querySelectorAll('[data-hv]').forEach(b => { b.addEventListener('mouseenter', () => { ladoIntent = 'hist'; }); b.addEventListener('click', () => irHist(b.dataset.hv)); });
     ti.className = dados.cor ? 'w-' + dados.cor : '';
+  }
+
+  // Troca o lado da gaveta (Fila / Histórico) sem abrir nem fechar.
+  function setLado(l) {
+    const mud = lado !== l;
+    lado = l;
+    const f = $('ldF'), h = $('ldH');
+    if (f) f.classList.toggle('on', l === 'fila');
+    if (h) h.classList.toggle('on', l === 'hist');
+    $('ladoFila').classList.toggle('hide', l === 'hist');
+    $('ladoHist').classList.toggle('hide', l !== 'hist');
+    $('htabs').innerHTML = HIST.map(x => '<div class="tile hti' + (vistaAtual === x[0] ? ' on' : '') + '" data-hv="' + x[0] + '">' + ICO[x[4]] + '<div><b>' + x[1] + '</b><span>' + x[2] + '</span></div></div>').join('');
+    $('htabs').querySelectorAll('[data-hv]').forEach(b => b.addEventListener('click', () => irHist(b.dataset.hv)));
+    if (mud) rTira(); // a tira troca de conteúdo junto
+  }
+
+  function irHist(id) {
+    document.body.classList.remove('drawer');
+    App.ir(id);
+  }
+
+  // O App avisa qual tela abriu: numa tela do Histórico, a gaveta fica do lado Histórico.
+  function vista(id) {
+    vistaAtual = id;
+    const ehHist = HIST.some(x => x[0] === id);
+    setLado(ehHist ? 'hist' : 'fila');
+    rTira();
+  }
+
+  // Gaveta fechou: volta ao lado da tela atual (Fila, se a tela não é do Histórico).
+  function voltaLado() {
+    ladoIntent = '';
+    setLado(HIST.some(x => x[0] === vistaAtual) ? 'hist' : 'fila');
   }
 
   function abreFila(k) {
     if (k) { filtro = k; }
+    setLado('fila');
     document.body.classList.add('drawer');
     desenhaPtabs();
     desenhaLista();
+  }
+
+  function abreHist() {
+    setLado('hist');
+    document.body.classList.add('drawer');
   }
 
   // ---------- abas por área ----------
@@ -407,7 +472,10 @@ const Fila = (() => {
       let phT = null;
       painel.addEventListener('mouseenter', () => {
         if (window.matchMedia && matchMedia('(hover: none)').matches) return;
-        clearTimeout(phT); phT = setTimeout(() => document.body.classList.add('drawer'), 140);
+        clearTimeout(phT); phT = setTimeout(() => {
+          if (!document.body.classList.contains('drawer') && ladoIntent) setLado(ladoIntent);
+          document.body.classList.add('drawer');
+        }, 140);
       });
       painel.addEventListener('mouseleave', () => {
         if (window.matchMedia && matchMedia('(hover: none)').matches) return;
@@ -415,6 +483,7 @@ const Fila = (() => {
           const a = document.activeElement;
           if (arrastando || (a && a.closest && a.closest('aside') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) return;
           document.body.classList.remove('drawer');
+          voltaLado();
         }, 300);
       });
       $('bFila').addEventListener('click', () => document.body.classList.toggle('drawer'));
@@ -423,8 +492,12 @@ const Fila = (() => {
         if (!document.body.classList.contains('drawer')) return;
         if (ev.composedPath().some(n => n.tagName === 'ASIDE' || n.id === 'bFila' || n.id === 'bolha')) return;
         document.body.classList.remove('drawer');
+        voltaLado();
       });
-      document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.body.classList.remove('drawer'); });
+      document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.body.classList.contains('drawer')) { document.body.classList.remove('drawer'); voltaLado(); } });
+      // os dois botões do alto da gaveta aberta: Fila | Histórico
+      $('ldF').addEventListener('click', () => abreFila());
+      $('ldH').addEventListener('click', () => abreHist());
       // cabeçalho da gaveta
       $('bAdd').addEventListener('click', toggleAdd);
       $('bAtu').addEventListener('click', carregar);
@@ -459,5 +532,5 @@ const Fila = (() => {
     if (presenca) { try { presenca.untrack(); BD.cli.removeChannel(presenca); } catch (e) { } presenca = null; presOk = false; presQuero = null; emTri = {}; }
   }
 
-  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos, desenhaFaixa, excluir, selecionar, emTriagem, outrosEm };
+  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos, desenhaFaixa, excluir, selecionar, emTriagem, outrosEm, vista, abreHist };
 })();

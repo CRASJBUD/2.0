@@ -20,5 +20,5 @@ const CFG = {
   SESSAO_OCIOSA_MIN: 20,
   SESSAO_MAX_H: 6,
   // Mude a cada entrega da tela (aparece embaixo do login), para saber qual versão está aberta.
-  VERSAO: '2026-12-05.4'
+  VERSAO: '2026-12-05.6'
 };

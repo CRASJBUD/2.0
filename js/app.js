@@ -26,8 +26,17 @@ const App = (() => {
     const minhas = vistas.filter(v => v.menu !== false && v.pode(ctx.usuario))
       .sort((a, b) => (b.id === 'atendimento') - (a.id === 'atendimento'));
     $('nav').innerHTML = minhas.map(v => '<button type="button" data-v="' + v.id + '">' + esc(v.titulo) + '</button>').join('');
-    $('nav').classList.toggle('hide', minhas.length < 2);
+    navN = minhas.length;
     $('nav').querySelectorAll('button').forEach(b => b.addEventListener('click', () => ir(b.dataset.v)));
+    navMostra();
+  }
+  // Com uma aba só (Início), a barra some; mas numa tela fora da barra (Formulários, Configurações)
+  // ela aparece, para o "Início" levar de volta.
+  let navN = 0;
+  function navMostra() {
+    const fora = atual && !$('nav').querySelector('[data-v="' + atual + '"]');
+    $('nav').classList.toggle('hide', navN < 2 && !fora);
+    if (typeof Topo !== 'undefined' && Topo.medeTopo) Topo.medeTopo();
   }
 
   // "dados" é um contexto extra que a tela pode receber (ex.: qual chegada triar).
@@ -36,13 +45,29 @@ const App = (() => {
     if (!v) return;
     atual = id;
     $('nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === id));
+    navMostra();
     const el = $('vista');
     el.innerHTML = '';
     v.abrir(el, ctx, dados);
+    // A gaveta fica do lado Histórico quando a tela é do Histórico (Formulários…).
+    if (typeof Fila !== 'undefined' && Fila.vista) Fila.vista(id);
     // Saindo da ficha, a faixa amarela volta a mostrar "Abrir".
     if (typeof Fila !== 'undefined' && Fila.desenhaFaixa) Fila.desenhaFaixa();
     // Foi para outra aba (Usuários, Configurações…): já não está triando ninguém.
     if (id !== 'atendimento' && typeof Fila !== 'undefined' && Fila.emTriagem) Fila.emTriagem(null);
+  }
+
+  // ---------- Configurações (só Adm): Usuários e Ajustes juntos, como hoje ----------
+  // As duas telas não ficam na barra de abas; abrem pelo menu da conta → Configurações.
+  // Esta faixa, no alto das duas, troca de uma para a outra.
+  function cfgFaixa(atualId) {
+    return '<div class="lado" style="max-width:440px">' +
+      [['usuarios', 'Usuários e assinaturas'], ['config', 'Ajustes do sistema']]
+        .map(t => '<button type="button" data-cfgv="' + t[0] + '"' + (t[0] === atualId ? ' class="on"' : '') + '>' + t[1] + '</button>').join('') +
+      '</div>';
+  }
+  function cfgLiga(raiz) {
+    raiz.querySelectorAll('[data-cfgv]').forEach(b => b.addEventListener('click', () => { if (b.dataset.cfgv !== atual) ir(b.dataset.cfgv); }));
   }
 
   // ---------- texto seguro ----------
@@ -176,7 +201,7 @@ const App = (() => {
   window.addEventListener('error', ev => logErro((ev.filename || '').split('/').pop() + ':' + (ev.lineno || ''), ev.message || ev.error));
   window.addEventListener('unhandledrejection', ev => logErro('promessa', (ev.reason && (ev.reason.stack || ev.reason.message)) || ev.reason));
 
-  return { registrar, abrir, ir, esc, aviso, ocupado, tarefa, janela, confirmar, formHtml, lerForm, logErro, ctx: () => ctx, atual: () => atual };
+  return { registrar, abrir, ir, esc, aviso, ocupado, tarefa, janela, confirmar, formHtml, lerForm, logErro, cfgFaixa, cfgLiga, ctx: () => ctx, atual: () => atual };
 })();
 
 /* A tela "Início" e a "Atendimento" são uma só: sem atendimento aberto mostra o Início

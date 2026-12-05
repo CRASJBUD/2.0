@@ -34,6 +34,19 @@
 /* Com o formulário aberto, a gaveta da fila fica por cima da janela (como hoje) */
 body.frmAb #filaPainel,body.frmAb #bFila{z-index:56}
 
+/* Histórico (aba Formulários): o item (texto à esquerda, botões à direita) e os filtros.
+   Cópia do estilo-atual.css do sistema de hoje. */
+.frmIt{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.frmTx{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.frmBt{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;margin-left:auto}
+.filtroL{margin-top:8px;flex-wrap:wrap}
+.filtroL input{flex:1 1 240px;width:auto}
+.filtroL select{flex:0 0 auto;width:auto;min-width:170px}
+.filtroL .sub{white-space:nowrap}
+.chips-f{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chips-f button{min-height:36px;padding:3px 14px;font-size:15px}
+.chips-f button.on{background:var(--pri);color:#fff}
+
 /* No celular, cada linha do formulário vira uma lista de campos (não caberia lado a lado) */
 @media(max-width:760px){
   .ftab,.ftab tbody{display:block}

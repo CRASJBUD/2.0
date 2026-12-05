@@ -38,7 +38,7 @@ const Usuarios = (() => {
 
   function abrir(elemento) {
     el = elemento;
-    el.innerHTML = '<div class="card"><div class="row"><h2 class="cresce" style="margin:0">Usuários</h2>' +
+    el.innerHTML = App.cfgFaixa('usuarios') + '<div class="card"><div class="row"><h2 class="cresce" style="margin:0">Usuários</h2>' +
       '<button type="button" id="uNovo">+ Novo usuário</button></div>' +
       '<div class="row" style="margin-top:10px"><input id="uBusca" class="cresce" placeholder="Procurar por nome ou login" style="margin:0">' +
       '<label class="cb"><input type="checkbox" id="uDes"> mostrar desativados</label></div>' +
@@ -46,6 +46,7 @@ const Usuarios = (() => {
     el.querySelector('#uNovo').onclick = () => editar(null);
     el.querySelector('#uBusca').oninput = ev => { filtro = ev.target.value.trim().toLowerCase(); desenhar(); };
     el.querySelector('#uDes').onchange = ev => { verDesativados = ev.target.checked; desenhar(); };
+    App.cfgLiga(el);
     carregar();
   }
 
@@ -206,6 +207,7 @@ const Usuarios = (() => {
     });
   }
 
-  App.registrar({ id: 'usuarios', titulo: 'Usuários', pode: u => u.adm, abrir: abrir });
+  // menu: false = fora da barra de abas; abre pelo menu da conta → Configurações (1ª parte, como hoje).
+  App.registrar({ id: 'usuarios', titulo: 'Usuários', pode: u => u.adm, abrir: abrir, menu: false });
   return { carregar };
 })();

@@ -26,6 +26,21 @@ aside#filaPainel.w-am{border-color:#ecd27a}aside#filaPainel.w-vm{border-color:#e
 #filaTira button.on{box-shadow:inset 0 0 0 2px var(--pri)}
 #filaTira .ndot{top:4px;right:4px;width:9px;height:9px}
 #filaTira.w-am{background:#fff8dc}#filaTira.w-vm{background:#fde8e7}
+/* topo da tira: o botão do OUTRO lado (Hist. ou Fila). O "Fila" é pintado pela espera: branco, amarelo ou vermelho. */
+#filaTira .ft-f{min-height:46px;border:1.5px solid var(--bd)}#filaTira .ft-f .ico,#filaTira .ft-i .ico{width:20px;height:20px;color:var(--pri2)}
+#filaTira .ft-f.f-ok{background:#fff;color:#111}#filaTira .ft-f.f-am{background:#ffd43b;color:#111;border-color:#e0b400}#filaTira .ft-f.f-vm{background:#ff6b6b;color:#111;border-color:#d64545}
+#filaTira .ft-f.f-am span,#filaTira .ft-f.f-vm span{color:#111}#filaTira .ft-f.f-hist{background:var(--soft)}
+#filaTira .ft-i.on{background:var(--pri);color:#fff;box-shadow:none}#filaTira .ft-i.on span,#filaTira .ft-i.on .ico{color:#fff}
+#filaTira .ft-sep{border-top:1px solid var(--bd);margin:2px 4px;flex:none}
+
+/* gaveta aberta: seletor Fila | Histórico e a lista do Histórico */
+.lado{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#e9eaee;padding:4px;border-radius:12px;margin-bottom:10px;flex:none}
+.lado button{min-height:36px;background:transparent;color:#55585f;font-size:15px}
+.lado button.on{background:#fff;color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#ladoHist{flex:1;min-height:0;overflow:auto}
+.htabs{display:grid;grid-template-columns:1fr;gap:6px}.htabs .tile{padding:10px 12px}.htabs .tile span{display:block;color:var(--mut);font-size:12.5px}
+.hti{display:flex;align-items:center;gap:12px}.hti b{font-size:16px!important}
+.hti .ico{width:34px;height:34px;padding:7px;border-radius:10px;background:var(--soft);color:var(--pri2);flex:none}.hti.on .ico{background:var(--pri);color:#fff}
 
 /* aberto: a gaveta cresce por cima, com um véu atrás */
 body.drawer aside#filaPainel{width:min(400px,92vw);box-shadow:0 18px 50px rgba(20,30,60,.28)}

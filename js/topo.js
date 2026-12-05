@@ -38,7 +38,7 @@ const Topo = (() => {
       ligado = true;
       $('bConta').addEventListener('click', contaAbre);
       $('bMenuSenha').addEventListener('click', () => { menuFecha(); Conta.trocarSenha(); });
-      $('bMenuCfg').addEventListener('click', () => { menuFecha(); App.ir('config'); });
+      $('bMenuCfg').addEventListener('click', () => { menuFecha(); App.ir('usuarios'); }); // abre na 1ª parte (Usuários), como hoje
       // Tema: um clique na barrinha escolhe.
       $('bTema').addEventListener('click', ev => {
         const b = ev.target.closest('[data-tema]');

@@ -134,7 +134,7 @@ const Atendimento = (() => {
       // disquete desenhado, na cor do tema (o emoji 💾 tinha cor própria e não seguia o padrão), como hoje
       '<button type="button" class="ghost ic" id="sSalvar" title="Salvar agora nome, CPF e observação (eles também se salvam sozinhos ao digitar). Não marca a triagem." aria-label="Salvar dados">' +
       '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg></button></div>' +
-      '<div class="g2"><div><label for="scpf">CPF</label><input id="scpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="' + e(x.cpf ? cpfMascara(x.cpf) : '') + '"></div>' +
+      '<div class="g2"><div><label for="scpf">CPF</label><input id="scpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="' + e(x.cpf ? maskCpf(x.cpf) : '') + '"></div>' +
       '<div><label for="snome">Nome</label><input id="snome" value="' + e(x.nome) + '"></div></div><div id="scpfH" class="sub"></div>' +
       '<label for="sst">Classificação</label><select id="sst"></select>' +
       '<label for="sobs">Observação da triagem <small style="font-weight:400">(segue para a descrição do atendimento)</small></label>' +

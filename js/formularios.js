@@ -1,13 +1,15 @@
 /* =====================================================================================
-   formularios.js — PARTE 3c: a tela de preencher formulário, o PDF na tela e o rascunho.
-   Nesta parte entram só o FORMULÁRIO DE CONSULTA e a CONSULTA UNIPESSOAL (os outros são a
-   3d; o histórico é a 3e).
+   formularios.js — PARTE 3c + 3d: a tela de preencher formulário, o PDF na tela e o rascunho.
+   3c: Formulário de Consulta e Consulta Unipessoal + DATAPREV + rascunho no banco.
+   3d: os outros (Certidão, Comparecimento, RG, DMAE, Pró-Pão, Cancelamento DMAE,
+       Exclusões, Desligamento, Transferência, DSF Cesta/Fralda e Campo) + composição
+       familiar + pareceres do DSF.
 
    De onde veio: o motor é uma cópia do Index.html do sistema atual (campos, layout,
    DATAPREV, PDF.js), com o "fio" novo:
      • os dados vêm de BD.rpc('formulario_dados') e o PDF de BD.ajudante('formGerar');
      • a janela é a do App (uma só, larga e "fixa": não fecha clicando fora nem com Esc);
-     • o rascunho vai para o banco (tabela rascunhos, parte 3c), não para o navegador.
+     • o rascunho vai para o banco (tabela rascunhos), não para o navegador.
 
    Por que a janela não fecha fácil: o formulário é longo. Fechar sem querer (Esc, clique
    fora) perderia o que a pessoa digitou. Quem fecha é o ✕ ou o Cancelar, e antes o
@@ -37,6 +39,7 @@ const Form = (() => {
   // dinheiro: "1621" → "16,21"; valor guardado ("250.0", "R$ 1.170,00") volta formatado
   function maskRS(v) { const d = String(v || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 11), n = d.padStart(3, '0'); return n.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + n.slice(-2); }
   function psiRenda(v) { let b = String(v || '0').replace(/[^0-9.,]/g, ''); if (b.includes(',')) b = b.replace(/\./g, '').replace(',', '.'); const x = parseFloat(b); return isNaN(x) ? 0 : x; }
+  function psiR$(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
   function rsFmt(v, zero) { if (v == null || !String(v).trim()) return zero ? '0,00' : ''; return psiRenda(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
   function debounce(fn, ms) {
     let t = null;
@@ -64,11 +67,28 @@ const Form = (() => {
     'p.rguf': ['SSP/UF', 'sel', PSI_UFS], 'p.tel': ['Telefone', 'tel'], 'p.email': ['E-mail', 't'], 'p.rua': ['Endereço (rua / av.)', 't'], 'p.num': ['Nº', 't'], 'p.comp': ['Complemento', 't'], 'p.bairro': ['Bairro', 't'], 'p.cep': ['CEP', 't'],
     'p.cidade': ['Cidade', 't'], 'p.nis': ['NIS', 't'], 'p.codfam': ['Código familiar', 't'],
     'f.outro': ['Outro (qual)', 't'], 'f.situacao': ['Situação cadastral', 'par', [['CNO', 'Cadastro novo'], ['RDO', 'Recadastro']]], 'f.dataUlt': ['Data da últ. atualização', 'dt'], 'f.rendaUlt': ['Renda per capita da últ. atualização', 'rs'],
-    'f.rendaAtual': ['RENDA PER CAPITA ATUAL (R$)', 'rs'], 'f.c1mun': ['Consulta 01: benefício é do município', 't'],
+    'f.rendaAtual': ['RENDA PER CAPITA ATUAL (R$)', 'rs'], 'f.digData': ['Cadastro manual: data digitação', 'dt'], 'f.digRenda': ['Cadastro manual: renda per capita', 'rs'], 'f.c1mun': ['Consulta 01: benefício é do município', 't'],
     'f.c1sit': ['Situação SIBEC', 'par', [['', ''], ['PAG', 'Em pagamento'], ['LIB', 'Liberado'], ['CON', 'Concedido'], ['NAO', 'Não possui benefício'], ['VJ', 'Benef. V. Jovem'], ['NAC', 'Não acessível a este município'], ['ENC', 'Encerrado'], ['BLO', 'Bloqueado'], ['CAN', 'Cancelado'], ['SUS', 'Suspenso']]],
     'f.c1valor': ['Valor R$', 'rs'], 'f.c1data': ['Data', 'dt'], 'f.c1motivo': ['Comentário (motivo do encerramento / bloqueio / cancelamento / suspensão)', 't'], 'f.obs': ['', 'area'],
-    'f.codfam': ['Código domiciliar / familiar', 't']
+    'f.cartorio': ['Cartório de registro civil de', 't'], 'f.tipo': ['Certidão de', 'par', [['NASC', 'Nascimento'], ['CASA', 'Casamento']]], 'f.averb': ['Com averbação', 'chk'], 'f.ident': ['Identificação', 'par', [['MAT', 'Matrícula'], ['TERMO', 'Termo / livro / folhas']]],
+    'f.matricula': ['Matrícula', 't'], 'f.termo': ['Termo nº', 't'], 'f.livro': ['Livro nº', 't'], 'f.folhas': ['Fls.', 't'], 'f.rNome': ['Nome', 't'], 'f.rSexo': ['Sexo', 'sel', PSI_L.sexo], 'f.rFiliacao': ['Filiação (mãe && pai)', 't'], 'f.rMae': ['Mãe', 't'], 'f.rPai': ['Pai', 't'], 'f.elaMae': ['Ela · mãe', 't'], 'f.elaPai': ['Ela · pai', 't'], 'f.eleMae': ['Ele · mãe', 't'], 'f.elePai': ['Ele · pai', 't'],
+    'f.elaFilha': ['Ela filha de (mãe && pai)', 't'], 'f.eleFilho': ['Ele filho de (mãe && pai)', 't'], 'f.rData': ['Data', 'dt'], 'f.rCpf': ['CPF', 'cpf'], 'f.cpfDela': ['CPF dela', 'cpf'], 'f.cpfDele': ['CPF dele', 'cpf'],
+    'p.conjuge': ['Cônjuge (nome completo)', 't'], 'f.dataEnt': ['Data da entrevista', 'dt'], 'f.mUni': ['2.1 Família unipessoal', 'chk'], 'f.mAver': ['2.2 Averiguação e revisão cadastral (Gov. Federal)', 'chk'], 'f.mLoc': ['2.3 Dificuldade de locomoção', 'chk'], 'f.mIrr': ['2.4 Apuração de suspeita de irregularidade', 'chk'], 'f.mOutroTxt': ['2.5 Outro(s) motivo(s) — qual(is)', 't'], 'f.realiz': ['Entrevista', 'par', [['', ''], ['S', '3.1 Realizada'], ['N', '3.2 Não realizada']]], 'f.nMot': ['Motivo (não realizada)', 'par', [['', ''], ['NLOC', '3.2.1 Família não localizada'], ['LOC', '3.2.2 Família localizada'], ['OUT', '3.2.3 Outro motivo']]], 'f.nMotTxt': ['Detalhe / outro motivo', 't'], 'f.nSub1': ['3.2.1 – qual', 'par', [['', ''], ['A', 'a) Endereço inexistente'], ['B', 'b) Domicílio não localizado']]], 'f.nSub2': ['3.2.2 – qual', 'par', [['', ''], ['A', 'a) RUF não localizado'], ['B', 'b) RUF recusou a prestar informação'], ['C', 'c) Ameaça ou risco à equipe']]], 'f.infos': ['', 'area'], 'f.concl': ['', 'area'], 'f.eCad': ['6.1 Atualização/inclusão no CadÚnico', 'chk'], 'f.eServ': ['6.2 Serviços no CRAS/CREAS', 'chk'], 'f.eDoc': ['6.3 Serviços de documentação', 'chk'], 'f.eGest': ['6.4 Comunicação a gestores de programas', 'chk'], 'f.eOutroTxt': ['6.5 Outro(s) — qual(is)', 't'], 'f.eNenhum': ['6.6 Nenhum', 'chk'], 'f.entNome': ['7.1 Nome do(a) entrevistador(a)', 't'], 'f.entCpf': ['7.2 CPF do(a) entrevistador(a)', 'cpf'], 'f.familiar': ['Certidão de um familiar (limpa os dados do registro; ficam endereço e telefone)', 'chk'], 'f.parentesco': ['Parentesco de quem pede com o(a) registrado(a)', 'sel', ['MÃE', 'PAI', 'FILHO', 'FILHA', 'CÔNJUGE', 'COMPANHEIRO', 'COMPANHEIRA', 'IRMÃO', 'IRMÃ', 'AVÔ', 'AVÓ', 'NETO', 'NETA', 'BISAVÔ', 'BISAVÓ', 'BISNETO', 'BISNETA', 'TIO', 'TIA', 'SOBRINHO', 'SOBRINHA', 'PRIMO', 'PRIMA', 'PADRASTO', 'MADRASTA', 'ENTEADO', 'ENTEADA', 'SOGRO', 'SOGRA', 'GENRO', 'NORA', 'CUNHADO', 'CUNHADA', 'MEIO-IRMÃO', 'MEIA-IRMÃ', 'TUTOR(A)', 'CURADOR(A)', 'GUARDIÃO / GUARDIÃ', 'RESPONSÁVEL LEGAL', 'PROCURADOR(A)']], 'f.genCon': ['Genitores/Cônjuge (vazio = automático: nascimento = filiação; casamento = cônjuge)', 't'],
+    'f.cad': ['Está cadastrado no CadÚnico?', 'par', [['S', 'Sim'], ['N', 'Não']]], 'f.outroAto': ['Outro ato (opcional)', 't'],
+    'f.motivoC': ['Compareceu para', 't'], 'f.inicio': ['Período das', 't'], 'f.fim': ['às (agora + 10 min)', 't'],
+    'f.motivo': ['Motivo', 'par', [['OUTRO', 'Outros: não possui CadÚnico (texto padrão)'], ['ACOLH', 'Acolhimento institucional'], ['INTERN', 'Internado em unidade pública de saúde'], ['ADOL', 'Adolescente em medida socioeducativa'], ['PRISAO', 'Privado de liberdade'], ['SEMCPF', 'Maior de 18 sem CPF']]],
+    'f.doc': ['Documento de identificação', 't'], 'f.outroTxt': ['Texto de "Outros" (vazio = texto padrão da Portaria MDS 810/2022)', 'area'],
+    'f.vez': ['', 'par', [['1', '1ª vez'], ['R', 'Renovação']]], 'f.codigo': ['Código do imóvel', 't'], 'f.maisImovel': ['Possui mais de um imóvel?', 'par', [['', ''], ['N', 'Não'], ['S', 'Sim']]], 'f.tipoMor': ['Tipo', 'par', [['', ''], ['Casa', 'Casa'], ['Barraco', 'Barraco'], ['Apartamento', 'Apartamento']]],
+    'f.codfam': ['Código domiciliar / familiar', 't'], 'f.nisRf': ['NIS do responsável familiar (RF)', 't'], 'f.dataExc': ['Data da exclusão', 'dt'], 'f.pNome': ['Nome da pessoa', 't'], 'f.pNis': ['NIS da pessoa', 't'], 'f.excOutro': ['Outro motivo (qual)', 't'],
+    'f.excMotF': ['Motivo da exclusão', 'par', [['', ''], ['FAL', 'Falecimento de toda a família'], ['REC', 'Recusa em prestar informações'], ['OMI', 'Omissão / informações inverídicas'], ['SOL', 'Solicitação da família'], ['JUD', 'Decisão judicial'], ['NLOC', 'Não localização por 4 anos ou mais'], ['OUT', 'Outro']]],
+    'f.excMotP': ['Motivo da exclusão', 'par', [['', ''], ['FAL', 'Falecimento da pessoa'], ['DES', 'Desligamento da família'], ['SOL', 'Solicitação da pessoa'], ['JUD', 'Decisão judicial']]],
+    'f.desMotivo': ['Motivo do desligamento', 'area'], 'f.nvNome': ['Novo responsável familiar: nome', 't'], 'f.nvCpf': ['CPF do novo RF', 'cpf'], 'f.nvNis': ['NIS do novo RF', 't'], 'f.nvParent': ['Parentesco com o RF atual', 't'], 'f.nvEndOp': ['Endereço do novo responsável', 'par', [['', 'Mesmo endereço do RF atual'], ['DIF', 'Endereço diferente']]], 'f.nvEnd': ['Endereço do novo responsável (rua, nº, complemento, bairro, CEP)', 't'], 'f.trMotivo': ['Motivo da transferência', 'area'], 'f.cancMotivo': ['Motivo do cancelamento', 'area'],
+    'f.decisao': ['Decisão', 'par', [['', '— sem decisão agora —'], ['DEFERIDO', 'DEFERIDO'], ['INDEFERIDO', 'INDEFERIDO']]], 'f.parecer': ['', 'area']
   };
+  PSI_C['c.moradia.sit'] = ['Situação', 'sel', PSI_L.sit];
+  PSI_C['c.moradia.valor'] = ['Valor R$ (aluguel / financiamento)', 'num'];
+  PSI_C['c.moradia.hab'] = ['Habitação', 'sel', PSI_L.hab];
+  PSI_C['c.benOutro'] = ['Outro benefício', 't'];
   for (let k = 2; k <= 6; k++) {
     PSI_C['f.m' + k + 'nome'] = ['Morador ' + k + ' · nome', 't'];
     PSI_C['f.m' + k + 'nasc'] = ['Nascimento', 'dt'];
@@ -78,18 +98,32 @@ const Form = (() => {
 
   const PSI_DEF = {
     CONSULTA: { t: 'Formulário de Consulta', lay: 'CONSULTA' },
-    UNICONS: { t: 'Consulta Unipessoal (consulta + termos)', lay: 'UNICONS' }
+    UNICONS: { t: 'Consulta Unipessoal (consulta + termos)', lay: 'UNICONS' },
+    DSF_CESTA: { t: 'DSF – Cesta Básica', lay: 'DSF', comp: 1, ben: 1, par: 1 },
+    DSF_FRALDA: { t: 'DSF – Fralda', lay: 'DSF', comp: 1, ben: 1, par: 1 },
+    CERT: { t: 'Solicitação de Certidão + Anexo II', lay: 'CERT', ult: 1 },
+    COMPAR: { t: 'Declaração de Comparecimento', lay: 'COMPAR' },
+    RG: { t: 'Isenção RG (sem CadÚnico)', lay: 'RG', ult: 1 },
+    DMAE: { t: 'Requerimento DMAE', lay: 'DMAE', comp: 1, ult: 1 },
+    PROPAO: { t: 'Requerimento Pró-Pão', lay: 'PROPAO', comp: 1, ult: 1 },
+    EXCFAM: { t: 'Ficha de exclusão da família', lay: 'EXCFAM' },
+    EXCPES: { t: 'Ficha de exclusão de pessoa', lay: 'EXCPES' },
+    DESLIG: { t: 'Desligamento voluntário', lay: 'DESLIG' },
+    TRANSF: { t: 'Transferência de titularidade', lay: 'TRANSF' },
+    DMAE_CANC: { t: 'Cancelamento DMAE', lay: 'DMAE_CANC' },
+    CAMPO: { t: 'Formulário de Campo (entrevista domiciliar)', lay: 'CAMPO' }
   };
 
   /* layout de cada formulário, na ordem do papel: ['t',título] ['r',[[campo,peso],…]] ['b',bloco] ['n',nota] */
   const R = (...c) => ['r', c.map(x => Array.isArray(x) ? x : [x, 1])];
   const PSI_LAY = {
-    /* Consulta Unipessoal: a mesma consulta + a tabela de moradores do Termo de Declaração */
-    UNICONS: P => PSI_LAY.CONSULTA(P).concat([
+    /* Consulta Unipessoal: a mesma consulta + a tabela de moradores do Termo de Declaração.
+       A tabela SÓ aparece na Averiguação: na Unipessoal a pessoa mora sozinha. */
+    UNICONS: P => P.aver ? PSI_LAY.CONSULTA(P).concat([
       ['t', 'Termo de declaração · outros moradores (a linha 1 é o responsável)'],
-      ['n', 'Na Averiguação vêm os membros da planilha; dá para corrigir ou completar. Unipessoal (mora sozinho): deixe vazio.'],
+      ['n', 'Na Averiguação vêm os membros da planilha; dá para corrigir ou completar. Unipessoal (mora sozinho): não há outros moradores.'],
       ...[2, 3, 4, 5, 6].map(k => R(['f.m' + k + 'nome', 3], ['f.m' + k + 'nasc', 1.2], ['f.m' + k + 'par', 1.2], ['f.m' + k + 'cpf', 1.4]))
-    ]),
+    ]) : PSI_LAY.CONSULTA(P),
     CONSULTA: P => [
       ['t', 'CAMPO 1 · preenchido pelo atendente ou assistente social'],
       ['b', 'prog'], P.f.prog && P.f.prog.OTT ? R('f.outro') : null, /* "Outro (qual)" só aparece com Outro marcado */
@@ -106,7 +140,105 @@ const Form = (() => {
       ['PAG', 'LIB', 'CON'].includes(P.f.c1sit) ? R(['f.c1valor', 1], ['f.c1data', 1])
         : ['ENC', 'BLO', 'CAN', 'SUS'].includes(P.f.c1sit) ? R(['f.c1data', 1], ['f.c1motivo', 3]) : null,
       ['t', 'CAMPO 4 · observações (ligadas à descrição do atendimento)'], R('f.obs')
-    ].filter(Boolean)
+    ].filter(Boolean),
+    DSF: P => [
+      ['t', '1. Solicitação'], ['n', 'Data: <b>' + e(P.d.hoje) + '</b>'], ['t', 'I. Identificação'],
+      R(['p.nome', 3], ['p.nasc', 1.2], ['p.cpf', 1.4]), R(['p.natural', 2], ['p.uf', .8], ['p.mae', 3], ['p.tel', 1.6]), R(['p.estcivil', 1], ['p.nis', 1]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      ['n', 'Tipo de trabalho: vem da ocupação do RF (1ª linha da composição).'],
+      ['t', 'II. Composição familiar'], ['b', 'comp'], ['b', 'calc'],
+      ['t', 'Benefícios que a família recebe'], ['b', 'ben'],
+      ['t', 'Moradia'], ['b', 'mor'],
+      ['t', 'VII. Benefícios aos quais atende (critérios de renda)'], ['b', 'crit'],
+      ['t', 'Parecer'], ['b', 'par']
+    ],
+    CERT: P => {
+      const casa = P.f.tipo === 'CASA', mat = P.f.ident !== 'TERMO';
+      PSI_C['f.rSexo'] = casa ? ['Sexo da pessoa atendida', 'sel', PSI_L.sexo] : ['Sexo', 'sel', PSI_L.sexo];
+      PSI_C['f.rData'] = [casa ? 'Data do casamento' : 'Data de nascimento', 'dt']; /* o nome do campo diz qual data é */
+      return [
+        ['t', 'Solicitação de Registro Civil'],
+        R(['f.cartorio', 3], ['f.tipo', 1.3], ['f.averb', 1]), R('f.familiar'),
+        P.f.familiar ? R('f.parentesco') : null,
+        P.f.familiar ? ['n', 'O parentesco sai na 2ª linha da assinatura do requerente. Sem familiar, sai "O PRÓPRIO / A PRÓPRIA" (nascimento) ou "CÔNJUGE" (casamento).'] : null,
+        R(['f.rNome', 3], ['f.rSexo', 1]),
+        casa && !P.f.familiar ? R('p.conjuge') : null,
+        casa ? ['n', 'Casamento: ao digitar o cônjuge, o NOME acima fica "PESSOA && CÔNJUGE" (vira "E" no papel). Escolha o SEXO da pessoa atendida: no papel sai FEMIN/MASC ou MASC/FEMIN, a mãe, o pai e o CPF da pessoa vão para o lado certo (ELA/DELA ou ELE/DELE). No lado do cônjuge, digite o CPF dele(a): se a pessoa estiver na base, a mãe e o pai vêm sozinhos.'] : null,
+        P.f.familiar && !casa ? ['n', 'Digite o CPF do familiar: se ele estiver na base, nome, nascimento, sexo, mãe e pai vêm sozinhos. Ao gerar, os dados dele ficam guardados na base.'] : null,
+        casa ? R('f.elaMae', 'f.elaPai') : R('f.rMae', 'f.rPai'), casa ? R('f.eleMae', 'f.elePai') : null,
+        mat ? R(['f.ident', 1], ['f.matricula', 3]) : R(['f.ident', 1.4], ['f.termo', 1], ['f.livro', 1], ['f.folhas', 1]),
+        casa ? R(['f.rData', 1], ['f.cpfDela', 1], ['f.cpfDele', 1]) : R('f.rData', 'f.rCpf'),
+        R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4], ['p.tel', 1.6]), R(['p.bairro', 2], ['p.cidade', 2], ['p.cep', 1]), R('f.cad', 'p.nis'),
+        ['t', 'Anexo II · identificação do(a) requerente'],
+        R(['p.nome', 3], ['p.nacionalidade', 1.3], ['p.estcivil', 1.3]),
+        R(['p.profissao', 2], ['p.rg', 1.5], ['p.rgorgao', 1], ['p.cpf', 1.5]), R('p.email', 'f.outroAto'),
+        ['n', 'Genitores/Cônjuge (Anexo II) sai sozinho: nascimento = a filiação; casamento = o cônjuge.']
+      ].filter(Boolean);
+    },
+    COMPAR: P => [
+      ['n', 'Declaro, para os devidos fins, que o(a) Sr.(a)…'], R(['p.nome', 3], ['p.cpf', 1.4]),
+      ['n', '…residente na…'], R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      ['n', '…compareceu ao CRAS Jardim Brasília para…'], R(['f.motivoC', 3], ['f.inicio', 1], ['f.fim', 1])
+    ],
+    RG: P => [
+      ['t', '2 Identificação do cidadão'], R('p.nome'), R('p.mae', 'p.pai'),
+      R(['p.nasc', 1], ['p.natural', 2], ['p.uf', .8], ['f.doc', 1.6]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      ['t', '3. Motivo do encaminhamento'], R('f.motivo'), R('f.outroTxt'),
+      ['t', '4 Responsável pelo encaminhamento'],
+      ['n', '<b>' + e(P.d.assinatura.nome) + '</b> · documento ' + e(P.d.assinatura.registro || '(cadastre o registro em ⚙️ Usuários)')]
+    ],
+    DMAE: P => [
+      R(['f.vez', 1], ['f.codigo', 2]), ['t', 'I – Identificação'], R(['p.nome', 3], ['p.nasc', 1]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      ['n', 'No papel o complemento sai junto do endereço (o formulário não tem campo próprio); na base ele fica separado. A descrição de cada membro sai junto da ocupação ("Ocupação - Descrição").'],
+      R(['p.rg', 2], ['p.rguf', .8], ['p.cpf', 1.6]), R(['p.natural', 2], ['p.estcivil', 1]),
+      R(['p.profissao', 2], ['p.tel', 1]), R('p.nis'),
+      ['t', 'II – Composição familiar'], ['b', 'comp'], ['b', 'calc'],
+      ['t', 'III – Situação habitacional'], R('f.tipoMor', ['c.moradia.sit', 1], 'f.maisImovel'),
+      ['t', 'IV – Consumo de água'], ['b', 'cons']
+    ],
+    EXCFAM: P => [R(['f.codfam', 1], ['f.nisRf', 1], ['f.dataExc', 1]), R(['f.excMotF', 2], ['f.excOutro', 2]), ['t', 'Parecer / observações'], R('f.obs')],
+    EXCPES: P => [R(['f.codfam', 1], ['f.nisRf', 1], ['f.dataExc', 1]), R(['f.pNome', 3], ['f.pNis', 1.4]), R('f.excMotP')],
+    DESLIG: P => [
+      ['t', 'Responsável familiar'], R(['p.nome', 3], ['p.cpf', 1.4]), R(['p.codfam', 1], ['p.nis', 1], ['p.tel', 1]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      ['t', 'Pessoa que se desliga (se não for o RF)'], R(['f.pNome', 3], ['f.pNis', 1.4]), R('f.desMotivo')
+    ],
+    TRANSF: P => [
+      ['t', 'Responsável familiar atual'], R(['p.nome', 3], ['p.cpf', 1.4]), R(['p.codfam', 1], ['p.nis', 1], ['p.tel', 1]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      ['t', 'Novo responsável familiar'], R(['f.nvNome', 3], ['f.nvCpf', 1.4]), R(['f.nvNis', 1], ['f.nvParent', 1]),
+      R('f.nvEndOp'), P.f.nvEndOp === 'DIF' ? R('f.nvEnd') : null, R('f.trMotivo')
+    ].filter(Boolean),
+    CAMPO: P => [
+      R(['f.dataEnt', 1], ['p.codfam', 1]), ['t', '1. Sobre a família'], R(['p.nome', 3], ['p.cpf', 1.4]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1], ['p.tel', 1.4]),
+      ['t', '2. Motivo do cadastro em domicílio (pode marcar mais de um)'], R('f.mUni', 'f.mAver'), R('f.mLoc', 'f.mIrr'), R('f.mOutroTxt'),
+      ['t', '3. Realização da entrevista'], R(['f.realiz', 1], ['f.nMot', 2]),
+      P.f.realiz === 'N' && P.f.nMot === 'NLOC' ? R('f.nSub1') : null,
+      P.f.realiz === 'N' && P.f.nMot === 'LOC' ? R('f.nSub2') : null, R('f.nMotTxt'),
+      ['t', '4. Informações coletadas na entrevista'],
+      ['n', 'Cabem 7 linhas de uns 95 caracteres (cerca de 650 letras); a quebra de linha é automática. Passou disso, o resto fica na última linha.'],
+      R('f.infos'), ['t', '5. Conclusões'], ['n', 'Cabem 6 linhas de uns 95 caracteres (cerca de 560 letras).'], R('f.concl'),
+      ['t', '6. Encaminhamentos (pode marcar mais de um)'], R('f.eCad', 'f.eServ'), R('f.eDoc', 'f.eGest'), R(['f.eOutroTxt', 3], ['f.eNenhum', 1]),
+      ['t', '7. Entrevistador(a)'],
+      ['n', 'Vem da sua assinatura; dá para trocar. O CPF fica guardado no seu usuário (aba USUARIOS) para as próximas vezes, em qualquer computador.'],
+      R(['f.entNome', 3], ['f.entCpf', 1.4])
+    ].filter(Boolean),
+    DMAE_CANC: P => [
+      R(['p.nome', 3], ['p.cpf', 1.4]), R(['p.rg', 1.5], ['p.tel', 1.5], ['p.nis', 1.5]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      R('f.codigo'), R('f.cancMotivo')
+    ],
+    PROPAO: P => [
+      R('f.vez'), ['t', 'I – Identificação'], R(['p.nome', 3], ['p.nasc', 1]),
+      R(['p.rua', 3], ['p.num', .8], ['p.comp', 1.4]), R(['p.bairro', 2], ['p.cep', 1]),
+      R(['p.rg', 1.6], ['p.rguf', .8], ['p.cpf', 1.6], ['p.natural', 1.6], ['p.uf', .8]),
+      R('p.estcivil', 'p.tel', 'p.nis'),
+      ['t', 'II – Composição familiar'], ['b', 'comp'], ['b', 'calc'],
+      ['t', 'IV – Situação habitacional'], R(['c.moradia.sit', 1], ['c.moradia.valor', 1])
+    ]
   };
 
   const pv = (o, k) => k.split('.').reduce((a, x) => a == null ? a : a[x], o);
@@ -136,7 +268,8 @@ const Form = (() => {
     } else if (c[1] === 'area') {
       h = '<textarea data-b="' + k + '" rows="' + (k === 'f.parecer' ? 6 : 3) + '">' + e(v || '') + '</textarea>';
     } else if (c[1] === 'chk') {
-      return '<label class="ck" style="margin-top:26px"><input type="checkbox" data-b="' + k + '" ' + (v ? 'checked' : '') + '>' + e(c[0]) + '</label>';
+      return '<label class="ck" style="margin-top:26px"><input type="checkbox" data-b="' + k + '" ' + (v ? 'checked' : '') +
+        (k === 'f.familiar' ? ' data-redraw="1"' : '') + '>' + e(c[0]) + '</label>';
     } else if (c[1] === 'rs') {
       h = '<input data-b="' + k + '" value="' + e(rsFmt(v, k !== 'f.c1valor')) + '" inputmode="numeric" data-mask="rs">';
     } else {
@@ -169,19 +302,67 @@ const Form = (() => {
     return ds.join('\n');
   }
 
-  /** Só o bloco 'prog' é usado nesta parte (os blocos de composição/moradia/DSF são a 3d). */
+  // =====================================================================================
+  // Blocos do formulário
+  // =====================================================================================
   function psiBloco(b) {
+    const c = P.comp;
     if (b === 'prog') {
       return '<div>' + PSI_PROG.map(x =>
         '<label class="ck"><input type="checkbox" data-b="f.prog.' + x[0] + '"' +
         (pv(P.f, 'prog.' + x[0]) ? ' checked' : '') + (x[0] === 'OTT' ? ' data-redraw="1"' : '') + '>' +
         e(x[1]) + '</label>').join('') + '</div>';
     }
+    if (b === 'comp') {
+      const ms = c.membros.length ? c.membros : [{}];
+      const dm = P.form === 'DMAE', pp = P.form === 'PROPAO';
+      const info = P.compInfo ? '<div class="pr">Composição já preenchida em <b>' + e(P.compInfo.em) + '</b> por <b>' + e(P.compInfo.por) + '</b>. ' +
+        '<button type="button" class="sec sm" data-comp-aproveitar>Aproveitar</button> ' +
+        '<button type="button" class="sec sm" data-comp-apagar>Apagar e começar de novo</button></div>' : '';
+      const dl = (k, l) => '<datalist id="dl_' + k + '">' + l.map(x => '<option value="' + e(x) + '">').join('') + '</datalist>';
+      const I = (k, x, a) => '<input data-b="c.membros.' + k + '" value="' + e(x == null ? '' : x) + '" ' + (a || '') + '>';
+      return info + dl('parent', PSI_L.parent) + dl('ocup', PSI_L.ocup) + dl('esc', PSI_L.esc) +
+        '<div style="overflow:auto"><table class="ctab"><tr><th>Nome completo</th><th>Parentesco</th>' + (dm ? '<th>CPF</th>' : '') +
+        '<th style="width:60px">Idade</th><th>' + (pp ? 'Profissão/ocupação' : 'Ocupação') + '</th>' + (pp ? '' : '<th>Descrição</th>') +
+        (P.def.ben ? '<th>Escolaridade</th>' : '') + '<th style="width:95px">Renda R$</th><th></th></tr>' +
+        ms.map((x, k) => '<tr><td>' + I(k + '.nome', x.nome) + '</td><td>' + I(k + '.parent', x.parent, 'list="dl_parent"') + '</td>' +
+          (dm ? '<td>' + I(k + '.cpf', x.cpf, psiMask('cpf')) + '</td>' : '') +
+          '<td>' + I(k + '.idade', x.idade, 'inputmode="numeric" data-total="1"') + '</td>' +
+          '<td>' + I(k + '.ocup', x.ocup, 'list="dl_ocup" data-total="1"') + '</td>' +
+          (pp ? '' : '<td>' + I(k + '.desc', x.desc) + '</td>') +
+          (P.def.ben ? '<td>' + I(k + '.esc', x.esc, 'list="dl_esc"') + '</td>' : '') +
+          '<td>' + I(k + '.renda', rsFmt(x.renda, true), 'inputmode="numeric" data-mask="rs" data-total="1"') + '</td>' +
+          '<td><button type="button" class="ghost sm" data-comp-membro="' + k + '" title="Remover">✕</button></td></tr>').join('') +
+        '</table></div><button type="button" class="sec sm" data-comp-add>＋ Membro</button>';
+    }
+    if (b === 'calc') return '<div class="calc" id="psiTot"></div>';
+    if (b === 'crit') return '<div class="calc" id="psiCrit"></div>';
+    if (b === 'ben') {
+      return '<div>' + PSI_L.ben.map(x =>
+        '<label class="ck"><input type="checkbox" data-ben="' + e(x) + '" ' +
+        ((c.beneficios || []).includes(x) ? 'checked' : '') + '>' + e(x) + '</label>').join('') + '</div>' +
+        psiLinha([['c.benOutro', 1]]);
+    }
+    if (b === 'mor') return psiLinha([['c.moradia.hab', 1], ['c.moradia.sit', 1], ['c.moradia.valor', 1]]);
+    if (b === 'cons') {
+      return '<div class="row" style="gap:8px;align-items:center;margin-bottom:6px"><label style="margin:0">Mês mais recente</label>' +
+        '<select data-consref style="width:auto;flex:0 0 150px;margin:0">' +
+        [-2, -1, 0, 1].map(o => '<option value="' + o + '" ' + ((P.f.consRef || 0) === o ? 'selected' : '') + '>' + psiMesTxt(o) + (o === 0 ? ' (atual)' : '') + '</option>').join('') +
+        '</select><small class="sub">os 2 meses anteriores vêm sozinhos</small></div>' +
+        '<table class="ftab"><tr>' + (P.f.cons || []).map((x, k) =>
+          '<td><label>Mês</label><input data-b="f.cons.' + k + '.mes" value="' + e(x.mes || '') + '">' +
+          '<label>m³</label><input data-b="f.cons.' + k + '.m3" value="' + e(x.m3 || '') + '" inputmode="decimal"></td>').join('') + '</tr></table>';
+    }
+    if (b === 'par') {
+      return '<table class="ftab"><tr><td style="width:34%">' + psiCampo('f.decisao') + '</td>' +
+        '<td><label>Assinatura</label><input value="' + e(P.d.assinatura.texto) + '" disabled></td></tr></table>' +
+        psiCampo('f.parecer') + '<div id="psiPar" class="sub"></div>';
+    }
     return '';
   }
 
   // =====================================================================================
-  // DATAPREV (cópia do sistema atual, só a parte que a Consulta usa)
+  // DATAPREV (cópia do sistema atual)
   // =====================================================================================
   /* Lê o texto colado (copiado da tela do DATAPREV): código familiar, NIS, CPF, nome,
      nascimento, mãe e naturalidade/UF. */
@@ -267,8 +448,11 @@ const Form = (() => {
     if (dpEhFam(txt)) return psiDataprevFam(txt);
     psiColeta();
     const o = dpLer(txt), ach = [];
-    /* a cidade do fim da linha é o município do CADASTRO (do benefício) */
-    if (o.natural) { P.f.c1mun = o.natural + (o.uf ? '-' + o.uf : ''); ach.push('município do benefício'); }
+    /* a cidade do fim da linha é o município do CADASTRO (do benefício): só serve na Consulta */
+    if ((P.form === 'CONSULTA' || P.form === 'UNICONS') && o.natural) {
+      P.f.c1mun = o.natural + (o.uf ? '-' + o.uf : '');
+      ach.push('município do benefício');
+    }
     [['nome', 'nome'], ['cpf', 'CPF'], ['nis', 'NIS'], ['nasc', 'nascimento'], ['mae', 'mãe'], ['codfam', 'código familiar']].forEach(([k, r]) => {
       if (o[k]) { P.p[k] = o[k]; ach.push(r); }
     });
@@ -289,21 +473,23 @@ const Form = (() => {
     pe(P.p, 'tel', o.tel, 'contato');
     ['rua', 'num', 'comp', 'bairro', 'cep'].forEach(k => pe(P.p, k, o[k], 'endereço'));
 
-    const uc = P.form === 'UNICONS';
-    /* CADASTRO NOVO: a renda do quadro já é a renda per capita ATUAL.
-       RECADASTRO: a data e a renda da última atualização só entram se estão vazias.
-       Consulta Unipessoal: a renda atual fica em branco (é escrita à mão no papel). */
-    if (P.f.situacao === 'CNO') {
-      if (o.rendaUlt && !uc) { P.f.rendaAtual = o.rendaUlt; ach.push('renda per capita atual'); }
-    } else if (o.dataUlt && o.dataUlt === new Date().toLocaleDateString('pt-BR')) {
-      if (o.rendaUlt && !uc) { P.f.rendaAtual = o.rendaUlt; ach.push('renda per capita atual (cadastro atualizado hoje)'); }
-    } else {
-      if (o.dataUlt && vz(P.f.dataUlt)) { P.f.dataUlt = o.dataUlt; ach.push('data da últ. atualização'); }
-      if (o.rendaUlt && vz(P.f.rendaUlt)) { P.f.rendaUlt = o.rendaUlt; ach.push('renda per capita da últ. atualização'); }
-    }
-    if (o.natural && (vz(P.f.c1mun) || P.f.c1mun === 'Uberlândia-MG')) {
-      P.f.c1mun = o.natural + (o.uf ? '-' + o.uf : '');
-      ach.push('município do benefício');
+    if (P.form === 'CONSULTA' || P.form === 'UNICONS') {
+      const uc = P.form === 'UNICONS';
+      /* CADASTRO NOVO: a renda do quadro já é a renda per capita ATUAL.
+         RECADASTRO: a data e a renda da última atualização só entram se estão vazias.
+         Consulta Unipessoal: a renda atual fica em branco (é escrita à mão no papel). */
+      if (P.f.situacao === 'CNO') {
+        if (o.rendaUlt && !uc) { P.f.rendaAtual = o.rendaUlt; ach.push('renda per capita atual'); }
+      } else if (o.dataUlt && o.dataUlt === new Date().toLocaleDateString('pt-BR')) {
+        if (o.rendaUlt && !uc) { P.f.rendaAtual = o.rendaUlt; ach.push('renda per capita atual (cadastro atualizado hoje)'); }
+      } else {
+        if (o.dataUlt && vz(P.f.dataUlt)) { P.f.dataUlt = o.dataUlt; ach.push('data da últ. atualização'); }
+        if (o.rendaUlt && vz(P.f.rendaUlt)) { P.f.rendaUlt = o.rendaUlt; ach.push('renda per capita da últ. atualização'); }
+      }
+      if (o.natural && (vz(P.f.c1mun) || P.f.c1mun === 'Uberlândia-MG')) {
+        P.f.c1mun = o.natural + (o.uf ? '-' + o.uf : '');
+        ach.push('município do benefício');
+      }
     }
 
     if (!ach.length) { $('#dpRes').textContent = 'Nada novo para completar (ou não reconheci o texto).'; return; }
@@ -312,7 +498,7 @@ const Form = (() => {
   }
 
   // =====================================================================================
-  // Coleta do que está na tela
+  // Coleta do que está na tela / totais / composição / DMAE
   // =====================================================================================
   function psiColeta() {
     if (!P || !J.el) return P;
@@ -328,10 +514,222 @@ const Form = (() => {
       }
       t[ks[ks.length - 1]] = el.type === 'checkbox' ? el.checked : el.value;
     });
+    // benefícios e moradia ficam fora do data-b (são listas)
+    if (J.el.querySelector('[data-ben]')) {
+      const bs = [];
+      J.el.querySelectorAll('[data-ben]').forEach(el => { if (el.checked) bs.push(el.dataset.ben); });
+      P.comp.beneficios = bs;
+    }
+    // Comparecimento: o motivo é o "compareceu para"
+    if (P.f.motivoC !== undefined) P.f.motivo = P.form === 'COMPAR' ? P.f.motivoC : P.f.motivo;
     return P;
   }
 
-  /** (a composição familiar — e o "psiTotais"/"psiCrit" dela — é a parte 3d; a Consulta não usa) */
+  /** Renda familiar/per capita e os benefícios pelos critérios — aparece ao digitar. */
+  function psiTotais() {
+    if (!P || !J.el) return;
+    const lin = [];
+    J.el.querySelectorAll('[data-b$=".nome"]').forEach(el => {
+      const k = el.dataset.b.split('.')[2];
+      if (el.dataset.b.indexOf('c.membros.') !== 0 || !el.value.trim()) return;
+      const g = c => { const x = J.el.querySelector('[data-b="c.membros.' + k + '.' + c + '"]'); return x ? x.value : ''; };
+      lin.push({ nome: el.value.trim(), renda: psiRenda(g('renda')), idade: g('idade'), ocup: g('ocup') + ' ' + g('desc') });
+    });
+    const tot = lin.reduce((s, x) => s + x.renda, 0), pc = lin.length ? tot / lin.length : 0;
+    const el = $('#psiTot');
+    if (el) el.innerHTML = 'Renda familiar <b>' + psiR$(tot) + '</b> · per capita <b>' + psiR$(pc) + '</b> · ' + lin.length + ' pessoa' + (lin.length === 1 ? '' : 's');
+    const ec = $('#psiCrit');
+    if (!ec) return;
+    const bpc = lin.some(x => /BPC|LOAS/.test(nrm(x.ocup)));
+    const ok = (P.d.criterios || []).filter(c => c.ativo).filter(c =>
+      (c.fam == null || tot < c.fam) && (c.pc == null || pc < c.pc) &&
+      ((c.idMin == null && c.idMax == null) || lin.some(x => {
+        const i = Number(x.idade);
+        return String(x.idade).trim() !== '' && !isNaN(i) && (c.idMin == null || i >= c.idMin) && (c.idMax == null || i <= c.idMax);
+      })) && !(c.semBpc && bpc)).map(c => c.nome);
+    ec.innerHTML = ok.length ? '<b>' + ok.map(x => e(x)).join(', ') + '</b>' : 'Nenhum pelos critérios de renda.';
+  }
+
+  /** ＋ Membro / ✕ remover (a composição é uma tabela; redesenha para recalcular). */
+  function psiMembro(k) {
+    psiColeta();
+    const ms = P.comp.membros;
+    if (k < 0) ms.push({}); else ms.splice(k, 1);
+    psiDesenha();
+  }
+
+  /** "Apagar e começar de novo": apaga a composição guardada na base e recomeça com o RF. */
+  async function psiApagaComp() {
+    if (!P) return;
+    if (!(await App.confirmar('Apagar a composição familiar guardada desta pessoa?', 'Apagar', true))) return;
+    const P0 = P;
+    psiColeta();
+    const cpf = cpfDig(P0.p.cpf);
+    if (cpf.length !== 11) return App.aviso('A pessoa precisa de CPF para apagar a composição.', 'err');
+    try { await BD.rpc('composicao_apagar', { p_cpf: cpf }); }
+    catch (err) { return App.aviso(err && err.message || String(err), 'err'); }
+    if (P !== P0) return;
+    P0.compInfo = null;
+    P0.comp = { membros: [{ nome: P0.p.nome, parent: 'RF' }], moradia: {}, beneficios: [], benOutro: '' };
+    psiDesenha();
+    App.aviso('Composição apagada.', 'ok');
+  }
+
+  /** Hora + 10 min (Comparecimento: "das 09:10 às 09:20"). */
+  function psiMais10(h) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(h || '');
+    if (!m) return '';
+    const t = (+m[1] * 60 + +m[2] + 10) % 1440;
+    return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + t % 60).slice(-2);
+  }
+
+  /* DMAE: consumo de água em 3 meses. ref = mês mais recente em relação ao atual
+     (-2, -1, 0 = atual, +1 = próximo); vêm ele e os 2 anteriores. */
+  function psiMesTxt(o) {
+    const d = new Date(), x = new Date(d.getFullYear(), d.getMonth() + o, 1);
+    return ('0' + (x.getMonth() + 1)).slice(-2) + '/' + x.getFullYear();
+  }
+  function psiMeses(ref) {
+    ref = ref || 0;
+    const o = [];
+    for (let i = 2; i >= 0; i--) o.push({ mes: psiMesTxt(ref - i), m3: '' });
+    return o;
+  }
+  /* trocar o mês mais recente: refaz os 3 meses e mantém o m³ já digitado de um mês que continua na lista */
+  function psiConsRef(ref) {
+    psiColeta();
+    const P0 = P, ant = {};
+    (P0.f.cons || []).forEach(c => { if (c.mes) ant[c.mes] = c.m3; });
+    P0.f.consRef = ref;
+    P0.f.cons = psiMeses(ref).map(c => ({ mes: c.mes, m3: ant[c.mes] || '' }));
+    psiDesenha();
+  }
+
+  // =====================================================================================
+  // Pareceres anteriores do DSF
+  // =====================================================================================
+  async function carregaPareceres() {
+    const P0 = P;
+    if (!P0 || P0.parBuscando) return; // um redesenho no meio da busca não busca de novo
+    P0.parBuscando = true;
+    const cpf = cpfDig(P0.p.cpf);
+    if (cpf.length !== 11) { P0.par = []; P0.parBuscando = false; mostraPareceres(); return; }
+    try { P0.par = await BD.rpc('parecer_listar', { p_cpf: cpf }) || []; }
+    catch (err) { P0.par = []; } // sem permissão o banco recusa; o formulário continua
+    P0.parBuscando = false;
+    if (P === P0) mostraPareceres();
+  }
+  function mostraPareceres() {
+    const el = $('#psiPar');
+    if (!el || !P) return;
+    const l = P.par || [];
+    el.innerHTML = l.length ? '<b>Pareceres anteriores</b>' + l.map(x =>
+      '<div class="pr"><small>' + e(x.data) + ' · ' + e(x.tipo) + (x.decisao ? ' · <b>' + e(x.decisao) + '</b>' : '') +
+      (x.url ? ' · <a href="' + e(x.url) + '" target="_blank" rel="noopener">PDF</a>' : '') + '</small>' +
+      '<div style="white-space:pre-wrap">' + e(x.texto) + '</div><small>' + e(x.ass) + '</small></div>').join('')
+      : 'Nenhum parecer anterior para este CPF.';
+  }
+
+  // =====================================================================================
+  // Certidão (cópia do sistema atual)
+  // =====================================================================================
+  const CERT_CIDADE = 'Uberlândia-MG';
+  const CERT_INDIV = ['rNome', 'rCpf', 'rData', 'rFiliacao', 'rMae', 'rPai', 'rSexo', 'matricula', 'termo', 'livro', 'folhas', 'elaFilha', 'eleFilho', 'elaMae', 'elaPai', 'eleMae', 'elePai', 'cpfDela', 'cpfDele'];
+  /* Certidão: nome do registro automático. Nascimento = a pessoa; casamento = "PESSOA && CÔNJUGE". */
+  function certNomeAuto(f, p) {
+    return f.tipo === 'CASA' ? [p.nome, p.conjuge].map(x => T(x)).filter(Boolean).join(' && ') : (p.nome || '');
+  }
+  /* SEXO na certidão: o campo guarda só o sexo da pessoa atendida; o papel faz FEMIN/MASC ou MASC/FEMIN. */
+  function certSexoSync(P) { const f = P.f, v = T(f.rSexo); if (v.indexOf('/') >= 0) f.rSexo = /^F/i.test(v) ? 'FEMININO' : 'MASCULINO'; }
+  function certCasaSync(P) {
+    if (P.form !== 'CERT') return;
+    certSexoSync(P);
+    if (P.f.tipo !== 'CASA') return;
+    const sx = nrm(T(P.f.rSexo).split('/')[0]);
+    if (!sx) return;
+    P.p.sexo = sx.indexOf('FEM') === 0 ? 'FEMININO' : 'MASCULINO'; // o sexo fica guardado na base
+    const fem = sx.indexOf('FEM') === 0;
+    const cpf = T(P.p.cpf), ca = P.ca = P.ca || {};
+    const mae = T(P.p.mae), pai = T(P.p.pai);
+    const alvo = { elaMae: fem ? mae : '', elaPai: fem ? pai : '', cpfDela: fem ? cpf : '', eleMae: fem ? '' : mae, elePai: fem ? '' : pai, cpfDele: fem ? '' : cpf };
+    Object.keys(alvo).forEach(k => {
+      const v = String(P.f[k] || '');
+      if (!v.trim() || (ca[k] !== undefined && v === ca[k])) { P.f[k] = alvo[k]; ca[k] = alvo[k]; }
+    });
+  }
+  /* Certidão de um FAMILIAR: limpa os dados individuais do registro; endereço/telefone ficam. */
+  function certFamSync(P) {
+    if (P.f.familiar && !P.famLimpo) { CERT_INDIV.forEach(k => P.f[k] = ''); P.rnAuto = undefined; P.ca = {}; P.famLimpo = true; }
+    else if (!P.f.familiar) P.famLimpo = false;
+  }
+  /* Formulário antigo (filiação junta 'MÃE && PAI') é separado: 1º nome = mãe, 2º = pai. */
+  function certFilConv(f) {
+    const sp = v => String(v || '').split(/\s*&&\s*/);
+    [['rFiliacao', 'rMae', 'rPai'], ['elaFilha', 'elaMae', 'elaPai'], ['eleFilho', 'eleMae', 'elePai']].forEach(([j, m, p]) => {
+      if (String(f[j] || '').trim() && !(m in f) && !(p in f)) { const x = sp(f[j]); f[m] = x[0] || ''; f[p] = x.slice(1).join(' && '); }
+      delete f[j];
+    });
+  }
+  /* .24: CPF digitado no registro (familiar na certidão de nascimento; CPF dela / dele no casamento)
+     busca a pessoa na base e preenche só os campos ainda vazios. */
+  async function certCpfBusca(k, el) {
+    const P0 = P;
+    if (!P0 || P0.form !== 'CERT') return;
+    const d = String(el.value || '').replace(/\D/g, ''), casa = P0.f.tipo === 'CASA';
+    if (d.length !== 11 || P0.cpfBusc === k + d) return;
+    if (casa ? k === 'f.rCpf' : (k !== 'f.rCpf' || !P0.f.familiar)) return;
+    if (d === String(P0.p.cpf || '').replace(/\D/g, '')) return;
+    P0.cpfBusc = k + d;
+    let r;
+    try { r = await BD.rpc('formulario_dados', { p_form: 'CERT', p_cpf: d }); } catch (err) { return; }
+    if (P !== P0 || el.value.replace(/\D/g, '') !== d) return;
+    psiColeta();
+    const f = P0.f, pes = (r && r.pessoa) || {}, dd = pes.dados || {};
+    if (!pes.nome) return App.aviso('CPF não encontrado na base.', 'err');
+    const x = { nome: pes.nome || '', nasc: pes.nascimento || '', sexo: dd.sexo || '', mae: pes.mae || '', pai: dd.pai || '' };
+    const pz = (c, v) => { if (v && !T(f[c])) f[c] = v; };
+    if (!casa) { pz('rNome', x.nome); pz('rData', x.nasc); pz('rSexo', x.sexo); pz('rMae', x.mae); pz('rPai', x.pai); }
+    else { const ela = k === 'f.cpfDela'; pz(ela ? 'elaMae' : 'eleMae', x.mae); pz(ela ? 'elaPai' : 'elePai', x.pai); }
+    psiDesenha();
+    App.aviso('Dados de ' + (x.nome || 'CPF ' + el.value) + ' trazidos da base de pessoas.', 'ok');
+  }
+  /* Ao gerar: quem está no registro e não é a pessoa atendida (familiar, cônjuge) vai para a base. */
+  function certOutros(P) {
+    const f = P.f, c = v => T(v).replace(/\D/g, ''), eu = c(P.p.cpf), o = [];
+    if (f.tipo !== 'CASA') {
+      if (f.familiar && c(f.rCpf).length === 11 && c(f.rCpf) !== eu) o.push({ cpf: f.rCpf, nome: f.rNome, nasc: f.rData, sexo: f.rSexo, mae: f.rMae, pai: f.rPai });
+    } else {
+      /* casamento: o lado ELA é feminino e o ELE masculino; o cônjuge só é CRIADO na base (soNovo) */
+      [['cpfDela', 'elaMae', 'elaPai', 'FEMININO'], ['cpfDele', 'eleMae', 'elePai', 'MASCULINO']].forEach(([k, m, p, sx]) => {
+        if (c(f[k]).length === 11 && c(f[k]) !== eu) o.push({ cpf: f[k], nome: f.familiar ? '' : T(P.p.conjuge), sexo: sx, mae: f[m], pai: f[p], soNovo: 1 });
+      });
+    }
+    return o;
+  }
+  /* Ao gerar a certidão da PRÓPRIA pessoa: mãe e pai digitados no registro completam a base dela. */
+  function certGuardaPais(P) {
+    const f = P.f, eu = T(P.p.cpf).replace(/\D/g, '');
+    if (f.familiar) return;
+    let m = '', p = '';
+    if (f.tipo !== 'CASA') { m = f.rMae; p = f.rPai; }
+    else if (eu && T(f.cpfDela).replace(/\D/g, '') === eu) { m = f.elaMae; p = f.elaPai; }
+    else if (eu && T(f.cpfDele).replace(/\D/g, '') === eu) { m = f.eleMae; p = f.elePai; }
+    if (T(m) && !T(P.p.mae)) P.p.mae = T(m);
+    if (T(p) && !T(P.p.pai)) P.p.pai = T(p);
+  }
+  function certNomeSync(P) {
+    if (P.form !== 'CERT') return;
+    certFilConv(P.f); certFamSync(P);
+    if (P.f.familiar) return; // familiar: nada é preenchido sozinho
+    certCasaSync(P);
+    const cj = T(P.p.conjuge);
+    if (P.f.tipo === 'CASA' && cj && nrm(P.f.rNome || '').indexOf(nrm(cj)) < 0) {
+      P.f.rNome = certNomeAuto(P.f, P.p); P.rnAuto = P.f.rNome; return;
+    }
+    if (P.rnAuto === undefined) return; // nome veio do último formulário ou da edição: não mexe
+    const novo = certNomeAuto(P.f, P.p);
+    if (!T(P.f.rNome) || P.f.rNome === P.rnAuto) { P.f.rNome = novo; P.rnAuto = novo; }
+  }
 
   // =====================================================================================
   // Rascunho (no banco)
@@ -342,7 +740,7 @@ const Form = (() => {
     const P0 = P;
     if (!P0) return;
     psiColeta();
-    const snap = JSON.stringify({ p: P0.p, f: P0.f });
+    const snap = JSON.stringify({ p: P0.p, f: P0.f, comp: P0.comp });
     if (snap === P0.salvoJson) return;
     try {
       await BD.rpc('rascunho_salvar', {
@@ -350,7 +748,7 @@ const Form = (() => {
         p_form: P0.form,
         p_cpf: cpfDig(P0.p.cpf),
         p_nome: P0.p.nome || '',
-        p_dados: { p: P0.p, f: P0.f }
+        p_dados: { p: P0.p, f: P0.f, comp: P0.comp }
       });
       P0.salvoJson = snap;
     } catch (err) {
@@ -412,12 +810,13 @@ const Form = (() => {
     const f = {};
     if (d.ultimo && d.ultimo.f) {
       Object.assign(f, d.ultimo.f);
-      // Como hoje: a situação do SIBEC é a do dia (não repete). A renda atual só não repete na
-      // Consulta Unipessoal (lá ela é escrita à mão no papel).
       ['decisao', 'parecer', 'cons', 'consRef', 'familiar', 'c1sit', 'c1valor', 'c1data', 'c1motivo']
-        .concat(o.form === 'UNICONS' ? ['rendaAtual'] : []).forEach(k => delete f[k]);
+        .concat(o.form === 'UNICONS' ? ['rendaAtual'] : [])
+        .concat(o.form === 'CAMPO' ? ['dataEnt', 'realiz', 'nMot', 'nMotTxt', 'nSub1', 'nSub2', 'infos', 'concl'] : [])
+        .forEach(k => delete f[k]);
     }
 
+    let aver = false;
     if (o.form === 'CONSULTA') {
       f.situacao = o.demanda === 'CADASTRO NOVO' ? 'CNO' : 'RDO';
       f.prog = f.prog || {};
@@ -425,9 +824,10 @@ const Form = (() => {
       f.obs = o.desc || '';
       if (!f.c1sit) f.c1sit = 'NAO'; // SIBEC "não possui"; sem escolha, o CAMPO 2 sai sem assinatura
       f.c1mun = f.c1mun || 'Uberlândia-MG';
-    } else {
-      // Consulta Unipessoal: completa o que a base não tem com o que já foi digitado no pedido.
+    } else if (o.form === 'UNICONS') {
+      // A Consulta Unipessoal é completada pelo pedido do slot; os membros SÓ existem na Averiguação.
       const x = o.extra || {};
+      aver = T(x.aba).toUpperCase() === 'AVER';
       const pz = (k, v) => { if (!T(pp[k]) && T(v)) pp[k] = T(v); };
       pz('nome', x.nome); pz('cpf', x.cpf); pz('mae', x.mae); pz('nasc', x.nasc); pz('tel', x.tel);
       pz('rua', x.rua); pz('num', x.num); pz('comp', x.comp); pz('bairro', x.bairro);
@@ -437,17 +837,75 @@ const Form = (() => {
       const at = T(x.atualizacao).toUpperCase();
       if (at === 'INCLUSAO') f.situacao = 'CNO';
       else if (at === 'ATUALIZACAO') f.situacao = 'RDO';
-      const ms = Array.isArray(x.membros) ? x.membros : [];
-      for (let j2 = 0; j2 < ms.length && j2 < 5; j2++) {
-        const k = j2 + 2; // membro 0 da lista = morador 2 do termo
-        f['m' + k + 'nome'] = T(ms[j2].nome);
-        f['m' + k + 'nasc'] = T(ms[j2].nasc);
-        f['m' + k + 'par'] = T(ms[j2].par);
-        f['m' + k + 'cpf'] = T(ms[j2].cpf);
+      if (aver) {
+        const ms = Array.isArray(x.membros) ? x.membros : [];
+        for (let j2 = 0; j2 < ms.length && j2 < 5; j2++) {
+          const k = j2 + 2; // membro 0 da lista = morador 2 do termo
+          f['m' + k + 'nome'] = T(ms[j2].nome);
+          f['m' + k + 'nasc'] = T(ms[j2].nasc);
+          f['m' + k + 'par'] = T(ms[j2].par);
+          f['m' + k + 'cpf'] = T(ms[j2].cpf);
+        }
+      } else {
+        // Unipessoal (mora sozinha): o último formulário podia trazer moradores de uma
+        // Averiguação antiga — apaga para não irem para o papel sem aparecer na tela.
+        for (let k = 2; k <= 6; k++) { delete f['m' + k + 'nome']; delete f['m' + k + 'nasc']; delete f['m' + k + 'par']; delete f['m' + k + 'cpf']; }
       }
+    } else if (o.form === 'CERT') {
+      f.tipo = /CASAMENTO/.test(o.demanda || '') ? 'CASA' : 'NASC';
+      if (!d.ultimo) {
+        f.averb = true; f.ident = 'MAT';
+        f.rNome = certNomeAuto(f, pp);
+        f.rCpf = pp.cpf || '';
+        f.rData = f.tipo === 'NASC' ? (pp.nasc || '') : '';
+        f.rSexo = pp.sexo || '';
+        if (f.tipo === 'NASC') { f.rMae = pp.mae || ''; f.rPai = pp.pai || ''; }
+      }
+      f.cad = pp.nis ? 'S' : 'N';
+      if (!T(pp.cidade)) pp.cidade = CERT_CIDADE;
+      if (!T(f.cartorio)) f.cartorio = CERT_CIDADE;
+    } else if (o.form === 'COMPAR') {
+      f.inicio = T(o.entrada); // hora de entrada da pessoa no atendimento
+      f.fim = psiMais10(d.hora);
+      f.motivoC = 'realizar o cadastro único';
+    } else if (o.form === 'RG') {
+      f.motivo = f.motivo || 'OUTRO';
+      f.doc = f.doc || pp.cpf || '';
+    } else if (o.form === 'DMAE') {
+      f.vez = f.vez || '1'; f.consRef = 0; f.cons = psiMeses(0);
+    } else if (o.form === 'PROPAO') {
+      f.vez = f.vez || '1';
+    } else if (o.form === 'CAMPO') {
+      f.dataEnt = d.hoje;
+      f.entNome = f.entNome || d.assinatura.nome;
+      f.entCpf = f.entCpf || d.assinatura.cpf || '';
+      if (o.uni) f.mUni = true;
+      if (o.aver) f.mAver = true;
+    } else if (o.form === 'EXCFAM' || o.form === 'EXCPES') {
+      f.codfam = pp.codfam || '';
+      f.nisRf = pp.nis || '';
+      f.dataExc = d.hoje;
+      if (o.desc) f.obs = o.desc;
     }
 
-    P = { o: o, form: o.form, def: def, p: pp, f: f, d: d, comp: { membros: [] }, salvoId: null, salvoJson: null, erroLogado: false };
+    // ---- composição familiar ----
+    const comp = d.comp ? {
+      membros: d.comp.membros || [],
+      moradia: d.comp.moradia || {},
+      beneficios: d.comp.beneficios || [],
+      benOutro: d.comp.benOutro || ''
+    } : {
+      membros: def.comp ? [{ nome: pp.nome, parent: 'RF' }] : [],
+      moradia: {}, beneficios: [], benOutro: ''
+    };
+
+    P = {
+      o: o, form: o.form, def: def, p: pp, f: f, d: d, comp: comp,
+      compInfo: d.comp && (d.comp_em || d.comp_por) ? { em: d.comp_em || '', por: d.comp_por || '' } : null,
+      aver: aver, par: null, rnAuto: undefined,
+      salvoId: null, salvoJson: null, erroLogado: false
+    };
+    if (o.form === 'CERT' && !d.ultimo) P.rnAuto = f.rNome; // certidão nova: o nome acompanha o cônjuge/tipo
     P.chave = o.form + '|' + (cpfDig(pp.cpf).length === 11 ? cpfDig(pp.cpf) : nrm(pp.nome)) + '|' + (o.atendimento_id || '');
 
     // Desenha primeiro (se a pergunta do rascunho for fechada com Esc, o formulário já está
@@ -461,6 +919,13 @@ const Form = (() => {
       if (continuar) {
         if (rc.dados.p) P.p = Object.assign({}, rc.dados.p);
         if (rc.dados.f) P.f = Object.assign({}, rc.dados.f);
+        if (rc.dados.comp) P.comp = Object.assign({ membros: [], moradia: {}, beneficios: [], benOutro: '' }, rc.dados.comp);
+        P.rnAuto = undefined;
+        // Rascunho antigo da Consulta Unipessoal pode ter moradores de uma Averiguação:
+        // na Unipessoal (mora sozinho) eles não vão para o papel.
+        if (P.form === 'UNICONS' && !P.aver) {
+          for (let k = 2; k <= 6; k++) { delete P.f['m' + k + 'nome']; delete P.f['m' + k + 'nasc']; delete P.f['m' + k + 'par']; delete P.f['m' + k + 'cpf']; }
+        }
         // A Observação da Consulta e a Descrição são a mesma coisa: se o rascunho tem
         // observação, ela volta para a descrição do atendimento (sem apagar a descrição
         // quando o rascunho não tinha nenhuma).
@@ -469,7 +934,7 @@ const Form = (() => {
           if (ob) P.o.aoDescricao(ob);
           else P.f.obs = T(P.o.desc);
         }
-        P.salvoJson = JSON.stringify({ p: P.p, f: P.f });
+        P.salvoJson = JSON.stringify({ p: P.p, f: P.f, comp: P.comp });
         psiDesenha();
       } else {
         BD.rpc('rascunho_apagar', { p_chave: P.chave }).catch(() => { });
@@ -482,6 +947,7 @@ const Form = (() => {
   // =====================================================================================
   function psiDesenha() {
     if (!P || !J.el) return;
+    certNomeSync(P);
     const D = P.def;
     const corpo = PSI_LAY[D.lay](P).map(it => it[0] === 't' ? '<div class="ftit">' + e(it[1]) + '</div>'
       : it[0] === 'n' ? '<p class="sub" style="margin:2px 0 8px">' + it[1] + '</p>'
@@ -510,15 +976,44 @@ const Form = (() => {
     $('#dpPreencher').onclick = psiDataprev;
     $('#dpTxt').addEventListener('paste', () => setTimeout(psiDataprev, 0));
 
-    // selects que mudam o resto do formulário (situação, SIBEC, "Outro"…)
+    // selects que mudam o resto do formulário (situação, SIBEC, tipo, "Outro"…)
     J.el.querySelectorAll('[data-redraw]').forEach(x => x.addEventListener('change', () => { psiColeta(); psiDesenha(); }));
+
+    // composição familiar: ＋ membro, ✕ remover, Aproveitar, Apagar e começar de novo
+    const add = $('[data-comp-add]'); if (add) add.onclick = () => psiMembro(-1);
+    J.el.querySelectorAll('[data-comp-membro]').forEach(b => b.onclick = () => psiMembro(Number(b.dataset.compMembro)));
+    const apr = $('[data-comp-aproveitar]'); if (apr) apr.onclick = () => { P.compInfo = null; psiColeta(); psiDesenha(); };
+    const apg = $('[data-comp-apagar]'); if (apg) apg.onclick = psiApagaComp;
+
+    // DMAE: trocar o mês mais recente
+    const cr = $('[data-consref]'); if (cr) cr.addEventListener('change', () => psiConsRef(Number(cr.value)));
 
     // Consulta aberta de dentro do atendimento: Observação ↔ Descrição (sempre ligadas)
     const ob = $('[data-b="f.obs"]');
     if (ob && P.form === 'CONSULTA') ob.addEventListener('input', () => { if (P) P.o.aoDescricao(ob.value); });
+
+    // Certidão: CPF do familiar / cônjuge busca os dados na base; o cônjuge completa o NOME.
+    if (P.form === 'CERT') {
+      ['f.rCpf', 'f.cpfDela', 'f.cpfDele'].forEach(k => {
+        const x = $('[data-b="' + k + '"]');
+        if (x) x.addEventListener('input', () => certCpfBusca(k, x));
+      });
+    }
+    const cj = $('[data-b="p.conjuge"]');
+    if (cj) cj.addEventListener('input', () => {
+      psiColeta(); certNomeSync(P);
+      const rn = $('[data-b="f.rNome"]'); if (rn) rn.value = P.f.rNome || '';
+    });
+
+    // A renda e os critérios aparecem já na abertura (quem tem composição)
+    if (D.comp) psiTotais();
+    // DSF: os pareceres anteriores. Busca no banco UMA vez (ao abrir, como no sistema atual);
+    // nos redesenhos (＋ Membro, DATAPREV…) só mostra de novo o que já veio. Antes buscava a
+    // cada redesenho: chamadas à toa e a lista piscando.
+    if (D.par) { if (P.par) mostraPareceres(); else carregaPareceres(); }
   }
 
-  /** O ouvinte único da janela: máscaras, "pula campo" e o salvamento automático do rascunho. */
+  /** O ouvinte único da janela: máscaras, "pula campo", totais e o salvamento do rascunho. */
   function ouve(el) {
     el.addEventListener('input', ev => {
       const t = ev.target;
@@ -537,6 +1032,8 @@ const Form = (() => {
             if (i >= 0 && cs[i + 1]) setTimeout(() => { cs[i + 1].focus(); if (cs[i + 1].select && cs[i + 1].tagName === 'INPUT') cs[i + 1].select(); }, 0);
           }
         }
+        // renda/idade/ocupação: recalcula os totais e os critérios (depois da máscara)
+        if (t.dataset.total) psiTotais();
       }
       rascPendente();
     });
@@ -579,8 +1076,10 @@ const Form = (() => {
   async function gerar() {
     if (!P || gerandoAgora(P)) return;
     psiColeta();
+    certNomeSync(P);
     if (T(P.p.nome).length < 2) return App.aviso('Informe o nome.', 'err');
     const P0 = P;
+    if (P0.form === 'CERT') certGuardaPais(P0);
     travaGerar(P0, true);
     const dados = {
       form: P0.form,
@@ -589,6 +1088,8 @@ const Form = (() => {
       atendimento_id: P0.o.atendimento_id || null,
       demanda: P0.o.demanda || null
     };
+    if (P0.def.comp) dados.comp = P0.comp;
+    if (P0.form === 'CERT') dados.outros = certOutros(P0);
 
     App.ocupado(true);
     try {
@@ -631,7 +1132,10 @@ const Form = (() => {
     rascPendente.cancelar();
     try { await BD.rpc('rascunho_apagar', { p_chave: P0.chave }); } catch (e) { }
 
-    const res = { id: P0.salvoId, p: P0.p, f: P0.f, form: P0.form, nomeArq: r2.nomeArq || '', titulo: P0.def.t };
+    const res = {
+      id: P0.salvoId, p: P0.p, f: P0.f, comp: P0.comp, form: P0.form,
+      nomeArq: r2.nomeArq || '', titulo: P0.def.t
+    };
     const o = P0.o, titulo = P0.def.t;
     fecharJanela();
     try { o.aoGerar(res); } catch (err) { App.logErro('formulario:aoGerar', err && err.message || err); }
@@ -750,6 +1254,7 @@ const Form = (() => {
     abrir: abrir,
     mostrarPdf: mostrarPdf,
     aberto: () => !!P,
-    consultaNaDesc: consultaNaDesc
+    consultaNaDesc: consultaNaDesc,
+    titulo: fm => (PSI_DEF[fm] ? PSI_DEF[fm].t : '')
   };
 })();

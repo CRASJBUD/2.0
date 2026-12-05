@@ -59,6 +59,13 @@ const Atendimento = (() => {
   function maskData(v) { const d = soDigitos(v).slice(0, 8); return d.length > 4 ? d.replace(/(\d{2})(\d{2})(\d{1,4})/, '$1/$2/$3') : d.length > 2 ? d.replace(/(\d{2})(\d{1,2})/, '$1/$2') : d; }
   // para comparar nomes sem acento/maiúscula (ex.: bairro digitado × lista)
   function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); }
+  // hora de entrada (a do atendimento vem como data/hora do banco) para o Comparecimento
+  function horaBR(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' });
+  }
   function debounce(fn, ms) {
     let t = null;
     const f = function () { const a = arguments; clearTimeout(t); t = setTimeout(() => { t = null; fn.apply(null, a); }, ms); };
@@ -369,6 +376,8 @@ const Atendimento = (() => {
       if (bCons) { abreForm(Number(bCons.dataset.consulta), 'CONSULTA'); return; }
       const bUni = ev.target.closest('[data-uni]');
       if (bUni) { abreForm(Number(bUni.dataset.uni), 'UNICONS'); return; }
+      const bForm = ev.target.closest('[data-form]');
+      if (bForm) { abreForm(Number(bForm.dataset.form)); return; }
       const bVer = ev.target.closest('[data-vergerado]');
       if (bVer) { verGerado(Number(bVer.dataset.vergerado)); return; }
     });
@@ -394,6 +403,9 @@ const Atendimento = (() => {
       // e Consulta Unipessoal (destino UNI). Os outros formulários são a 3d.
       (m && m.formulario === 'CONSULTA' ? '<button type="button" class="sec sm" data-consulta="' + i + '" title="Abre o Formulário de Consulta">📄 Formulário de Consulta</button>' : '') +
       (m && m.destino === 'UNI' ? '<button type="button" class="sec sm" data-uni="' + i + '" title="Opcional: abre a Consulta Unipessoal">📄 Consulta Unipessoal</button>' : '') +
+      // os outros formulários (3d): o título vem do próprio motor
+      (m && m.formulario && m.formulario !== 'CONSULTA' && m.formulario !== 'UNICONS' && typeof Form !== 'undefined' && Form.titulo(m.formulario)
+        ? '<button type="button" class="sec sm" data-form="' + i + '" title="Abre ' + e(Form.titulo(m.formulario)) + '">📄 ' + e(Form.titulo(m.formulario)) + '</button>' : '') +
       (gerados[i] ? '<span class="sub" style="margin-left:8px">✔ gerado · <button type="button" class="lnk" data-vergerado="' + i + '">🖨 ver de novo</button></span>' : '') +
       '</div>';
     if (m && m.so_observacao && m.destino !== 'ENTREGA_CERT')
@@ -424,10 +436,12 @@ const Atendimento = (() => {
     const m = demandaPorId(estado.dem[i]);
     if (!m || !ativo) return;
     if (typeof Form === 'undefined') return App.aviso('A tela de formulários não carregou. Recarregue a página.', 'err');
+    fm = fm || m.formulario;
     Form.abrir({
       form: fm,
       demanda: m.nome,
       atendimento_id: ativo.id,
+      entrada: horaBR(ativo.entrada), // hora em que a pessoa entrou (Comparecimento)
       pessoa: { nome: ativo.nome, cpf: ativo.cpf },
       desc: estado.desc,
       extra: estado.ex[i] || {},
@@ -444,7 +458,7 @@ const Atendimento = (() => {
           estado.desc = Form.consultaNaDesc(estado.desc, r.f);
           const d = $('desc'); if (d) d.value = estado.desc;
           const s = $('descSum'); if (s) s.textContent = descSum();
-        } else {
+        } else if (fm === 'UNICONS') {
           // Unipessoal: o que foi corrigido no formulário volta para o pedido do slot
           const ex = estado.ex[i] || (estado.ex[i] = {});
           const T = v => String(v == null ? '' : v).trim();
@@ -462,6 +476,17 @@ const Atendimento = (() => {
             ex.motivacao = mv ? mv + '\n' + new Date().toLocaleDateString('pt-BR') + ' ' + ob : ob;
           }
           uniEndEx(i);
+        } else if (fm === 'CERT') {
+          // o que foi digitado no registro preenche DE QUEM / Telefone / Cidade do pedido
+          const ex = estado.ex[i] || (estado.ex[i] = {});
+          const put = (k, v) => { const t = String(v == null ? '' : v).trim(); if (t) ex[k] = t; };
+          put('de_quem', r.f.rNome || r.p.nome);
+          put('telefone', r.p.tel);
+          put('cidade', r.f.cartorio);
+        } else if (fm === 'DSF_CESTA' || fm === 'DSF_FRALDA') {
+          // a decisão tomada no formulário aparece na demanda do atendimento
+          const dec = String(r.f.decisao || '').trim();
+          if (dec) (estado.ex[i] = estado.ex[i] || {}).situacao = dec;
         }
         gerados[i] = { id: r.id, nomeArq: r.nomeArq || '', titulo: r.titulo || '' };
         slotRe(i);

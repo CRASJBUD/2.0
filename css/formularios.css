@@ -13,6 +13,9 @@
 /* Título de bloco ("CAMPO 1 · …") */
 .ftit{font-weight:700;margin:14px 0 6px;padding-bottom:3px;border-bottom:2px solid var(--bd);font-size:15px}
 
+/* Linha de total (renda familiar / per capita e os critérios dos benefícios) */
+.calc{background:#f3f6fc;border-radius:10px;padding:8px 12px;margin:4px 0 8px;font-size:14.5px}
+
 /* As opções em caixinha (programas, benefícios) */
 .ck{display:inline-flex;align-items:center;gap:5px;margin:3px 12px 3px 0;font-weight:500;color:var(--tx)}
 .ck input{width:auto;margin:0}

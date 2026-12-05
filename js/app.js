@@ -22,7 +22,9 @@ const App = (() => {
   }
 
   function desenhaNav() {
-    const minhas = vistas.filter(v => v.menu !== false && v.pode(ctx.usuario));
+    // Início/Atendimento é sempre a primeira aba, à esquerda; as outras seguem na ordem em que foram registradas.
+    const minhas = vistas.filter(v => v.menu !== false && v.pode(ctx.usuario))
+      .sort((a, b) => (b.id === 'atendimento') - (a.id === 'atendimento'));
     $('nav').innerHTML = minhas.map(v => '<button type="button" data-v="' + v.id + '">' + esc(v.titulo) + '</button>').join('');
     $('nav').classList.toggle('hide', minhas.length < 2);
     $('nav').querySelectorAll('button').forEach(b => b.addEventListener('click', () => ir(b.dataset.v)));

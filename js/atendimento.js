@@ -277,7 +277,8 @@ const Atendimento = (() => {
 
     // só na Averiguação: a coluna AB e a tabela de membros 2 a 6.
     const abSel = av ? t('tipoAver', 'Averiguação / Revisão (coluna AB)', '', 3) : '';
-    const mb = ex.membros = ex.membros || [{}, {}, {}, {}, {}];
+    // A lista de membros só nasce na Averiguação (na Unipessoal não há membros adicionais).
+    const mb = av ? (ex.membros = ex.membros || [{}, {}, {}, {}, {}]) : [];
     const mbH = av ? '<h3 style="margin:10px 0 4px">Outros moradores (membros 2 a 6)</h3><div style="overflow:auto"><table class="ctab"><tr><th>Nº</th><th>Nome</th><th style="width:110px">Nascimento</th><th style="width:130px">CPF</th><th style="width:120px">Parentesco</th></tr>' +
       mb.map((x, k) => '<tr><td>' + (k + 2) + '</td>' +
         '<td><input data-i="' + i + '" data-mem="' + k + '" data-k="nome" value="' + e(x.nome || '') + '"></td>' +
@@ -411,6 +412,9 @@ const Atendimento = (() => {
       // da tela: não vão para o banco, senão ficariam guardados na demanda e seguiriam para a planilha.
       const dados = Object.assign({}, estado.ex[i] || {});
       delete dados.html; delete dados.q;
+      // Membros adicionais (2 a 6) e a coluna AB só existem na AVERIGUAÇÃO: no pedido da UNIPESSOAL
+      // não vão, mesmo que tenham sido digitados antes de trocar a aba.
+      if (dados.aba !== 'AVER') { delete dados.membros; delete dados.tipoAver; }
       dems.push({ demanda: id, dados: dados });
     }
     return { dems: dems, desc: (estado.desc || '').trim() };

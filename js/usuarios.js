@@ -10,7 +10,8 @@ const Usuarios = (() => {
   const PERFIS = [['OFICIAL', 'OFICIAL'], ['PSICOSSOCIAL', 'PSICOSSOCIAL'], ['GERAL', 'GERAL']];
   // Funções específicas (ninguém tem automaticamente, nem o Master).
   const FUNCOES = [['CI', 'CI (Comunicação Interna)'], ['COND', 'Condicionalidade'], ['CASOS', 'Casos de rede'],
-    ['GESTAO', 'Gestão (linha 12 da estatística)'], ['PDF', 'PDF do mês da estatística'], ['GERADM', 'Gerenciar administradores']];
+    ['GESTAO', 'Gestão (linha 12 da estatística)'], ['PDF', 'PDF do mês da estatística'], ['GERADM', 'Gerenciar administradores'],
+    ['CONFIG', 'Configurações do sistema']];
   const COLS = 'id,login,nome,email,cpf,perfil,nivel,funcoes,cargo,registro,ativo,trocar_senha,auth_id';
 
   let lista = [], el = null, filtro = '', verDesativados = false;
@@ -91,7 +92,7 @@ const Usuarios = (() => {
     const cs = campos(alvo);
     const v = alvo ? Object.assign({}, alvo) : { perfil: 'OFICIAL', nivel: 'NORMAL', funcoes: [], ativo: true };
     const fun = FUNCOES.map(f => {
-      const travar = !pode || (f[0] === 'GERADM' && !geraAdm());
+      const travar = !pode || ((f[0] === 'GERADM' || f[0] === 'CONFIG') && !geraAdm());
       return '<label class="cb"><input type="checkbox" data-fun="' + f[0] + '"' + ((v.funcoes || []).indexOf(f[0]) >= 0 ? ' checked' : '') + (travar ? ' disabled' : '') + '> ' + e(f[1]) + '</label>';
     }).join('');
     const ativoTrava = !pode || (alvo && (alvo.nivel === 'MASTER' || alvo.id === u.id));

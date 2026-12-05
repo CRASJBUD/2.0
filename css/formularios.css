@@ -47,6 +47,10 @@ body.frmAb #filaPainel,body.frmAb #bFila{z-index:56}
 .chips-f button{min-height:36px;padding:3px 14px;font-size:15px}
 .chips-f button.on{background:var(--pri);color:#fff}
 
+/* Link "Abrir" (Configurações → Ajustes e Histórico): cópia do estilo-atual.css */
+.abrir{display:inline-flex;align-items:center;gap:4px;padding:3px 11px;border-radius:999px;background:#fff;color:var(--pri2)!important;border:1px solid #cfe0fa;font-size:12.5px;font-weight:700;text-decoration:none!important;white-space:nowrap;margin-left:6px}
+.abrir:hover{background:var(--soft)}
+
 /* No celular, cada linha do formulário vira uma lista de campos (não caberia lado a lado) */
 @media(max-width:760px){
   .ftab,.ftab tbody{display:block}

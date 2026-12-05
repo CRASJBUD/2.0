@@ -1,7 +1,9 @@
 /* =====================================================================================
    configuracoes.js — tela de Configurações (só Adm), com 4 partes:
      • Classificações (status da fila)   • Demandas   • Ajustes (tabela config)   • Log (só leitura, com "só erros")
-   Grava direto nas tabelas: as regras do banco só deixam o Adm gravar (05-acesso.sql).
+   Grava direto nas tabelas: as regras do banco só deixam o Adm gravar as listas; os AJUSTES
+   agora pedem também a função "Configurações do sistema" (CONFIG) — quem não tem lê, mas não
+   edita (e o banco recusa de qualquer jeito).
    Para tirar um item de uso, desmarque "ativa" (não apague): o nome pode estar em atendimentos antigos.
    ATENÇÃO ao trocar NOMES: têm que ser iguais às listas suspensas da planilha REGISTRO (a cópia escreve o nome lá).
    ===================================================================================== */
@@ -58,14 +60,16 @@ const Configuracoes = (() => {
     },
     cfg: {
       rot: 'Ajustes', tabela: 'config', ordem: 'grupo',
-      linha: x => '<b>' + e(x.rotulo || x.chave) + '</b><small>' + e(x.grupo) + ' · ' + e(x.chave) + '</small><div>' +
-        '<span class="tg az">' + e(typeof x.valor === 'string' ? x.valor : JSON.stringify(x.valor)) + '</span>' +
-        (x.publico ? '<span class="tg vd">todos leem</span>' : '<span class="tg">só Adm</span>') + '</div>'
+      linha: x => cfgLinha(x)
     },
     // Log: só leitura. Mostra as últimas 200 linhas (o que cada um fez + os erros ERRO_TELA, ERRO_AJUDANTE, ERRO_COPIA…).
     log: { rot: 'Log' }
   };
   let soErros = false;
+
+  function eu() { return (App.ctx() && App.ctx().usuario) || {}; }
+  /** Pode mudar os ajustes? Adm E com a função "Configurações do sistema" (o banco confere de novo). */
+  function temCfg() { return !!(eu().adm && (eu().funcoes || []).indexOf('CONFIG') >= 0); }
 
   function abrir(elemento) {
     el = elemento;
@@ -87,14 +91,31 @@ const Configuracoes = (() => {
     el.querySelector('#cNovo').classList.toggle('hide', parte === 'cfg' || parte === 'log');
     if (parte === 'log') return carregarLog();
     const r = await App.tarefa(async () => {
-      let q = BD.cli.from(p.tabela).select('*').order(p.ordem);
-      if (parte === 'cfg') q = q.order('chave'); else q = q.order('nome');
+      let q = BD.cli.from(p.tabela).select('*');
+      q = parte === 'cfg' ? q.order('grupo').order('chave') : q.order(p.ordem).order('nome');
       const { data, error } = await q;
       if (error) throw BD.traduz(error);
       return data;
     });
     if (!r) return;
     dados = r;
+
+    // Ajustes: agrupados por título; quem não tem a função CONFIG vê a lista sem Editar.
+    if (parte === 'cfg') {
+      const pode = temCfg();
+      const aviso = pode ? '' : '<p class="sub" style="margin:8px 0">Para mudar os ajustes é preciso a função Configurações do sistema.</p>';
+      let ultimo = '';
+      const corpo = dados.map((x, i) => {
+        const cab = x.grupo !== ultimo ? '<h3 style="margin:16px 0 6px">' + e(x.grupo) + '</h3>' : '';
+        ultimo = x.grupo;
+        return cab + '<div class="lin"><div class="txt">' + PARTES.cfg.linha(x) + '</div>' +
+          (pode ? '<button type="button" class="sec sm" data-i="' + i + '">Editar</button>' : '') + '</div>';
+      }).join('');
+      el.querySelector('#cLista').innerHTML = aviso + (dados.length ? corpo : '<p class="mut">Nada aqui ainda.</p>');
+      if (pode) el.querySelectorAll('#cLista [data-i]').forEach(b => { b.onclick = () => editar(dados[Number(b.dataset.i)]); });
+      return;
+    }
+
     el.querySelector('#cLista').innerHTML = dados.length ? dados.map((x, i) =>
       '<div class="lin' + (x.ativa === false ? ' apagado' : '') + '"><div class="txt">' + p.linha(x) + '</div>' +
       '<button type="button" class="sec sm" data-i="' + i + '">Editar</button></div>').join('') : '<p class="mut">Nada aqui ainda.</p>';
@@ -125,16 +146,70 @@ const Configuracoes = (() => {
     el.querySelector('#cAtual').onclick = carregarLog;
   }
 
+  // =====================================================================================
+  // Ajustes que são ID/link (modelos, planilhas, pasta) ou nome de aba
+  // =====================================================================================
+  /** doc = modelo do Docs · planilha = ID de planilha · pasta = pasta do Drive · aba · outro. */
+  function cfgTipo(k) {
+    if (/^MODELO_/.test(k)) return 'doc';
+    if (/^ID_/.test(k)) return 'planilha';
+    if (k === 'PASTA_TEMP') return 'pasta';
+    if (/^ABA_/.test(k)) return 'aba';
+    return 'outro';
+  }
+  function cfgTexto(v) {
+    if (v == null) return '';
+    if (typeof v === 'string') return v;
+    return JSON.stringify(v);
+  }
+  /** Do link (…/d/ID ou …/folders/ID) ou do próprio ID, devolve só o ID; texto inválido = ''. */
+  function cfgId(v) {
+    const t = String(v == null ? '' : v).trim();
+    if (!t) return '';
+    const m = /\/d\/([A-Za-z0-9_-]+)/.exec(t) || /\/folders\/([A-Za-z0-9_-]+)/.exec(t);
+    if (m) return m[1];
+    return /^[A-Za-z0-9_-]+$/.test(t) ? t : '';
+  }
+  function cfgUrl(k, id) {
+    const t = cfgTipo(k);
+    return t === 'doc' ? 'https://docs.google.com/document/d/' + id
+      : t === 'pasta' ? 'https://drive.google.com/drive/folders/' + id
+        : 'https://docs.google.com/spreadsheets/d/' + id;
+  }
+
+  function cfgLinha(x) {
+    const t = cfgTipo(x.chave);
+    const val = cfgTexto(x.valor);
+    let mostrado = val, tg = 'az', link = '';
+    if (t !== 'outro') {
+      const ok = !!val;
+      mostrado = ok ? 'configurado' : 'vazio';
+      tg = ok ? 'vd' : '';
+      if (ok && /^[A-Za-z0-9_-]+$/.test(val)) {
+        link = ' <a class="abrir" href="' + e(cfgUrl(x.chave, val)) + '" target="_blank" rel="noopener">Abrir</a>';
+      }
+    }
+    return '<b>' + e(x.rotulo || x.chave) + '</b><small>' + e(x.grupo) + ' · ' + e(x.chave) + '</small><div>' +
+      '<span class="tg ' + tg + '">' + e(mostrado) + '</span>' + link +
+      (x.publico ? '<span class="tg vd">todos leem</span>' : '<span class="tg">só Adm</span>') + '</div>';
+  }
+
   // Campos da janela de um ajuste: o tipo do campo segue o tipo do valor guardado.
-  function camposCfg(x) {
-    const v = x.valor;
-    const tipo = typeof v === 'number' ? 'num' : typeof v === 'string' ? 'texto' : typeof v === 'boolean' ? 'cb' : 'json';
-    return [{ k: 'valor', rot: x.rotulo || x.chave, tipo: tipo, larg: 2, dica: 'Chave ' + x.chave + (x.publico ? ' · todos os usuários leem' : ' · só o Adm lê') }];
+  function cfgCampos(x) {
+    const t = cfgTipo(x.chave);
+    const tipo = typeof x.valor === 'number' ? 'num' : typeof x.valor === 'boolean' ? 'cb'
+      : (x.valor && typeof x.valor === 'object') ? 'json' : 'texto';
+    const dica = t === 'doc' ? 'Cole o link do Google Docs (docs.google.com/document/d/… ou o link do Drive) ou só o ID.'
+      : t === 'planilha' ? 'Cole o link da planilha (docs.google.com/spreadsheets/d/…) ou só o ID.'
+        : t === 'pasta' ? 'Cole o link da pasta (drive.google.com/drive/folders/…) ou só o ID.'
+          : t === 'aba' ? 'Nome exato da aba. Vazio = o padrão do sistema.'
+            : 'Chave ' + x.chave + (x.publico ? ' · todos os usuários leem' : ' · só o Adm lê');
+    return [{ k: 'valor', rot: x.rotulo || x.chave, tipo: tipo, larg: 2, dica: dica }];
   }
 
   function editar(x) {
     const p = PARTES[parte], novo = !x;
-    const cs = parte === 'cfg' ? camposCfg(x) : p.campos;
+    const cs = parte === 'cfg' ? cfgCampos(x) : p.campos;
     const v = novo ? Object.assign({}, p.novo) : Object.assign({}, x);
     const j = App.janela('<h2>' + (novo ? 'Novo em ' + e(p.rot) : e(x.nome || x.rotulo || x.chave)) + '</h2>' + App.formHtml(cs, v) +
       (parte !== 'cfg' && !novo ? '<div class="dica" style="margin-top:8px">Mudar o NOME não muda os atendimentos já gravados nem a lista da planilha.</div>' : '') +
@@ -144,7 +219,22 @@ const Configuracoes = (() => {
       let d;
       try { d = App.lerForm(j.el, cs); } catch (err) { return App.aviso(err.message, 'err'); }
       if (parte === 'cfg') {
-        if (d.valor === null || d.valor === '') return App.aviso('O ajuste não pode ficar vazio.', 'err');
+        const t = cfgTipo(x.chave);
+        if (t === 'outro') {
+          if (d.valor === null || d.valor === '') return App.aviso('O ajuste não pode ficar vazio.', 'err');
+        } else if (t === 'doc' || t === 'planilha' || t === 'pasta') {
+          // Aceita o link inteiro e guarda só o ID. Texto que não é link nem ID: recusa.
+          const raw = String(d.valor == null ? '' : d.valor).trim();
+          if (raw) {
+            const id = cfgId(raw);
+            // Texto curto não é ID (o ajudante também ignora): evita gravar um erro de digitação.
+            if (!id || id.length < (t === 'pasta' ? 10 : 20)) return App.aviso('Cole o link do Google (…/d/… ou …/folders/…) ou só o ID (letras, números, - e _).', 'err');
+            d.valor = id;
+          } else {
+            d.valor = '';
+          }
+        }
+        // As ABA_* e os IDs podem ficar vazios (voltam ao padrão/reserva); os outros não.
       } else {
         // Campos de texto vazios viram "nada" no banco (null), não texto vazio.
         Object.keys(d).forEach(k => { if (d[k] === '') d[k] = null; });
@@ -152,15 +242,24 @@ const Configuracoes = (() => {
         d.nome = d.nome.toUpperCase();
         if (d.ordem === null) d.ordem = 0;
       }
+      const ehPrincipal = parte === 'cfg' && x.chave === 'ID_PRINCIPAL';
       const ok = await App.tarefa(async () => {
         const t = BD.cli.from(p.tabela);
-        const { error } = novo ? await t.insert(d)
-          : parte === 'cfg' ? await t.update(d).eq('chave', x.chave)
-            : await t.update(d).eq('id', x.id);
-        if (error) throw BD.traduz(/duplicate|unique/i.test(error.message) ? new Error('Já existe um item com esse nome.') : error);
+        let r;
+        // .select() no fim: um update que a regra do banco recusou volta vazio; sem isto, a
+        // tela diria "Salvo" mesmo sem ter gravado nada.
+        if (novo) r = await t.insert(d).select('*');
+        else if (parte === 'cfg') r = await t.update(d).eq('chave', x.chave).select('chave');
+        else r = await t.update(d).eq('id', x.id).select('id');
+        if (r.error) throw BD.traduz(/duplicate|unique/i.test(r.error.message) ? new Error('Já existe um item com esse nome.') : r.error);
+        if (!r.data || !r.data.length) throw new Error('Não foi salvo. Confira a sua permissão para mudar os ajustes (função Configurações do sistema).');
         return true;
-      }, 'Salvo.');
-      if (ok) { j.fechar(); carregar(); }
+      }, ehPrincipal ? null : 'Salvo.');
+      if (ok) {
+        j.fechar();
+        if (ehPrincipal) App.aviso('Ajuste salvo. Rode ajInstalarVolta no ajudante para a volta da planilha ouvir a planilha nova.', 'ok');
+        carregar();
+      }
     };
   }
 

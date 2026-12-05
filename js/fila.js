@@ -1,7 +1,7 @@
 /* =====================================================================================
-   fila.js — a fila do dia (gaveta à esquerda), adicionar, triagem, ordem e excluir.
-   A gaveta é sempre visível depois do login: encolhida é a tira de números; ao abrir,
-   mostra os cartões da fila em tempo real (assina a tabela fila_sinal e pede fila_hoje).
+   fila.js — a fila do dia (gaveta à esquerda), bolha de adicionar, ordem e tempo real.
+   Igual à de hoje: tira fina (66px), ao abrir a bolha de adicionar, as abas por área e os
+   cartões. Clicar num cartão abre a triagem na área principal (o atendimento.js desenha).
    Regras de negócio ficam no banco (07-fila.sql); aqui a tela só mostra e chama.
    ===================================================================================== */
 const Fila = (() => {
@@ -9,24 +9,29 @@ const Fila = (() => {
   const $ = id => document.getElementById(id);
 
   let dados = null;         // o que fila_hoje() devolveu
-  let filtro = 'todos';     // 'todos' | 'adm' | 'psico' | 'sem'
+  let filtro = 'todos';     // 'tri' | 'adm' | 'psico' | 'todos' | 'ab' (Abertos)
+  let la = true;            // lista aberta (o botão "＋ Ver fila" recolhe)
   let canal = null;         // assinatura do tempo real
-  let _class = null, _dem = null; // cache das listas (classificações e demandas)
+  let _class = null, _dem = null;
 
   // ---------- utilidades ----------
   function soDigitos(s) { return String(s || '').replace(/\D/g, ''); }
   function cpfMascara(s) {
     s = soDigitos(s);
-    if (s.length !== 11) return s;
-    return s.slice(0, 3) + '.' + s.slice(3, 6) + '.' + s.slice(6, 9) + '-' + s.slice(9);
+    return s.length === 11 ? s.slice(0, 3) + '.' + s.slice(3, 6) + '.' + s.slice(6, 9) + '-' + s.slice(9) : s;
   }
-  function horaDe(iso) {
-    const d = new Date(iso);
-    if (isNaN(d)) return '';
-    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-  // Espera a pessoa parar de digitar por "ms" antes de chamar fn.
-  // pendente()/cancelar(): para um botão poder gravar na hora, sem esperar (triagem).
+  function maskCpf(v) { const d = soDigitos(v).slice(0, 11); return d.length > 9 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/, '$1.$2.$3-$4') : d.length > 6 ? d.replace(/(\d{3})(\d{3})(\d{1,3})/, '$1.$2.$3') : d.length > 3 ? d.replace(/(\d{3})(\d{1,3})/, '$1.$2') : d; }
+  function nrm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
+  // tempo de espera: minutos até 1h; depois em horas. amarelo > 1h, vermelho > 2h.
+  function fmtT(m) { if (m < 60) return m + ' min'; const h = Math.floor(m / 60), r = m % 60; return h + 'h' + (r ? ' ' + (r < 10 ? '0' : '') + r + 'min' : ''); }
+  function clsT(m) { return m >= 120 ? 'vm' : m >= 60 ? 'am' : ''; }
+  // Hora de chegada no horário de Brasília. O banco manda a data em UTC ("…T13:05…+00:00"):
+  // cortar o texto mostraria 3 h a mais.
+  function horaDe(t) { if (!t) return ''; const d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }); }
+  function clsW(m) { return m >= 120 ? 'w2' : m >= 60 ? 'w1' : ''; }
+
+  // Espera a pessoa parar de digitar por "ms" antes de chamar fn. pendente()/cancelar() deixam
+  // um botão gravar na hora (a triagem usa isto, no atendimento.js).
   function debounce(fn, ms) {
     let t = null;
     const f = function () { const a = arguments; clearTimeout(t); t = setTimeout(() => { t = null; fn.apply(null, a); }, ms); };
@@ -34,14 +39,8 @@ const Fila = (() => {
     f.cancelar = () => { clearTimeout(t); t = null; };
     return f;
   }
-  // Espera: amarela ≥ 60 min, vermelha ≥ 120 (como hoje). Devolve o texto e a classe.
-  function esperaInfo(min) {
-    if (min >= 120) return { cls: 'vm', txt: min + ' min' };
-    if (min >= 60) return { cls: 'am', txt: min + ' min' };
-    return { cls: '', txt: min < 1 ? 'agora' : min + ' min' };
-  }
 
-  // ---------- listas (classificações e demandas), carregadas uma vez e em cache ----------
+  // ---------- listas (classificações e demandas), carregadas uma vez ----------
   async function classificacoes(soEspera) {
     if (!_class) {
       const r = await BD.cli.from('classificacoes').select('*').order('ordem');
@@ -68,130 +67,147 @@ const Fila = (() => {
       dados = await BD.rpc('fila_hoje');
       desenhar();
     } catch (erro) {
-      // Sessão vencida ou banco fora do ar: a fila simplesmente não atualiza; o erro
-      // aparece quando a pessoa tentar clicar. Não incomoda aqui (o tempo real chama toda hora).
       App.logErro('fila:carregar', erro.message || String(erro));
     } finally {
       carregando = false;
     }
   }
+
   function desenhar() {
     if (!dados) return;
-    const r = dados.resumo || {};
     pintaEspera();
-    $('fTiraFila').querySelector('b').textContent = r.total || 0;
-    $('fTiraTri').querySelector('b').textContent = r.semTriagem || 0;
-    $('fTiraAdm').querySelector('b').textContent = r.adm || 0;
-    $('fTiraPsi').querySelector('b').textContent = r.psico || 0;
-    $('fTiraAb').querySelector('b').textContent = r.abertos || 0;
-    // tira: pintada quando alguém passou do tempo
-    const tira = $('filaTira');
-    tira.classList.toggle('w-am', !!dados.tiraAm);
-    tira.classList.toggle('w-vm', !!dados.tiraVm);
-    $('ladoRest').classList.toggle('hide', !dados.manual);
-    desenhaItens();
-    desenhaEmAtendimento();
-    desenhaMeuAb();
+    rTira();
+    desenhaPtabs();
+    desenhaLista();
+    desenhaFaixa();
   }
 
-  // A cor da gaveta/tira acompanha quem está há mais tempo esperando (amarelo/vermelho).
+  // Cor da gaveta/tira pelo tempo de espera (amarelo/vermelho).
   function pintaEspera() {
     const itens = dados.itens || [];
     let am = false, vm = false;
     itens.forEach(i => { if (i.espera_min >= 120) vm = true; else if (i.espera_min >= 60) am = true; });
-    dados.tiraAm = am; dados.tiraVm = vm;
+    const w = vm ? 'vm' : am ? 'am' : '';
+    const tira = $('filaTira');
+    tira.classList.toggle('w-am', am && !vm);
+    tira.classList.toggle('w-vm', vm);
     const painel = $('filaPainel');
     painel.classList.toggle('w-am', am && !vm);
     painel.classList.toggle('w-vm', vm);
     const b = $('bFila');
     b.classList.toggle('w-am', am && !vm); b.classList.toggle('w-vm', vm);
     b.textContent = 'Fila (' + (dados.resumo ? dados.resumo.total || 0 : 0) + ')';
+    dados.cor = w;
+  }
+
+  // ---------- tira (painel encolhido): contadores, clicando abre já filtrado ----------
+  function rTira() {
+    const ti = $('filaTira');
+    if (!ti || !dados) return;
+    const R = dados.resumo || {}, it = dados.itens || [], ab = dados.emAtendimento || [];
+    const grp = { tri: it.filter(x => !x.triado), adm: it.filter(x => x.tipo === 'ADM'), psico: it.filter(x => x.tipo === 'PSICO'), todos: it };
+    const dot = k => { const c = grp[k].map(x => clsT(x.espera_min)); return c.includes('vm') ? '<i class="ndot vm" title="Espera acima do limite"></i>' : c.includes('am') ? '<i class="ndot am" title="Espera longa"></i>' : ''; };
+    ti.innerHTML = [['tri', 'Tri.', R.semTriagem], ['adm', 'Adm.', R.adm], ['psico', 'Psico', R.psico], ['todos', 'Todos', R.total], ['ab', 'Abert.', ab.length]]
+      .map(t => '<button type="button" class="' + (filtro === t[0] ? 'on' : '') + '" data-tira="' + t[0] + '" title="' + (t[0] === 'ab' ? 'Em atendimento agora' : t[1]) + '">' + (t[0] === 'ab' ? '' : dot(t[0])) + '<b>' + t[2] + '</b><span>' + t[1] + '</span></button>').join('');
+    ti.querySelectorAll('[data-tira]').forEach(b => b.addEventListener('click', () => abreFila(b.dataset.tira)));
+    ti.className = dados.cor ? 'w-' + dados.cor : '';
+  }
+
+  function abreFila(k) {
+    if (k) { filtro = k; }
+    document.body.classList.add('drawer');
+    desenhaPtabs();
+    desenhaLista();
+  }
+
+  // ---------- abas por área ----------
+  function desenhaPtabs() {
+    const el = $('ptabs');
+    if (!el) return;
+    const R = dados.resumo || {}, it = dados.itens || [], ab = dados.emAtendimento || [];
+    const grp = { tri: it.filter(x => !x.triado), adm: it.filter(x => x.tipo === 'ADM'), psico: it.filter(x => x.tipo === 'PSICO'), todos: it };
+    const dot = k => { const c = grp[k].map(x => clsT(x.espera_min)); return c.includes('vm') ? '<i class="ndot vm" title="Espera acima do limite"></i>' : c.includes('am') ? '<i class="ndot am" title="Espera longa"></i>' : ''; };
+    el.innerHTML = [['tri', 'Triagem', R.semTriagem], ['adm', 'Adm.', R.adm], ['psico', 'Psico', R.psico], ['todos', 'Todos', R.total], ['ab', 'Abertos', ab.length]]
+      .map(t => '<div class="tile' + (filtro === t[0] ? ' on' : '') + '" data-p="' + t[0] + '" title="' + (t[0] === 'adm' ? 'Administrativo' : t[0] === 'psico' ? 'Psicossocial' : t[0] === 'ab' ? 'Em atendimento agora' : t[1]) + '">' + (t[0] === 'ab' ? '' : dot(t[0])) + '<b>' + t[2] + '</b><span>' + t[1] + '</span></div>').join('');
+    el.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { filtro = b.dataset.p; desenhaPtabs(); desenhaLista(); rTira(); }));
+  }
+
+  function filtraLista() {
+    const it = dados.itens || [];
+    return it.filter(i =>
+      filtro === 'tri' ? !i.triado :
+      filtro === 'adm' ? i.tipo === 'ADM' :
+      filtro === 'psico' ? i.tipo === 'PSICO' : true);
   }
 
   // ---------- cartões ----------
-  function desenhaItens() {
-    const el = $('ladoItens');
-    const todos = dados.itens || [];
-    const lista = todos.filter(i =>
-      filtro === 'todos' ? true :
-      filtro === 'adm' ? i.tipo === 'ADM' :
-      filtro === 'psico' ? i.tipo === 'PSICO' : !i.triado);
-    document.querySelectorAll('#ladoFiltros button').forEach(b => b.classList.toggle('on', b.dataset.f === filtro));
-    if (!lista.length) {
-      el.innerHTML = '<p class="mut" style="margin:12px 4px">' +
-        (todos.length ? 'Nada neste filtro.' : 'A fila está vazia.') + '</p>';
+  // Faixa de prioridade no topo do card: [texto, classe]. Lê a classificação da triagem.
+  function prioDe(x) {
+    if (!x.triado) return ['Sem triagem', 'p-sem'];
+    const n = nrm(x.classificacao);
+    if (x.no_fim) return ['Reunião', 'p-reu'];
+    if (x.primeiro) return ['Agendado', 'p-ag'];
+    const pf = n.includes('80+') ? '80+' : n.includes('60+') ? '60+' : n.includes('GESTANTE') ? 'Gestante / criança de colo' : n.includes('PCD') ? 'PCD' : n.includes('AUTISTA') ? 'Autista' : '';
+    if (pf) return ['Preferencial · ' + pf, 'p-pf'];
+    if (n.includes('LIBRAS')) return ['Libras', 'p-ag'];
+    return ['Comum', 'p-com'];
+  }
+
+  function cardFila(x, i) {
+    const me = x.espera_min;
+    const pr = prioDe(x);
+    const sel = (typeof Atendimento !== 'undefined' && Atendimento.selecionadaId && Atendimento.selecionadaId() === x.id);
+    // "em triagem por fulano": presença do tempo real (canal em-triagem) — ainda não existe (parte futura).
+    return '<div class="cd' + (x.triado ? '' : ' sem') + ' ' + clsW(me) + (sel ? ' sel' : '') + '" draggable="true" data-id="' + e(x.id) + '" title="Chegou às ' + e(horaDe(x.entrada)) +(x.obs ? ' · tem observação da triagem' : '') + '">' +
+      '<div class="prio ' + pr[1] + ' drag"><span class="pp">' + e(pr[0]) + '</span><span class="pt">' + (x.tipo === 'PSICO' ? 'Psico' : 'Adm') + '</span>' +
+      (me != null ? '<span class="pe ' + clsT(me) + '">⏱ ' + e(fmtT(me)) + '</span>' : '') + '<span class="pg" title="Arraste por esta faixa para mudar a ordem">⋮⋮</span></div>' +
+      '<div class="top"><div class="pos">' + e(x.posicao) + '</div><div class="inf" data-sel="' + e(x.id) + '"><b>' + e(x.nome) + '</b>' +
+      '<small class="cpfL ' + (x.cpf ? '' : 'nada') + '">' + (x.cpf ? e(cpfMascara(x.cpf)) : 'sem CPF') + (x.obs ? ' · 📝' : '') + '</small>' +
+      (x.emTriagem && x.emTriagem.length ? '<small class="triL">em triagem com ' + x.emTriagem.map(e).join(', ') + '</small>' : '') +
+      '</div></div></div>';
+  }
+
+  function desenhaLista() {
+    const el = $('prox');
+    if (!el) return;
+    $('bAuto').classList.toggle('hide', !dados.manual || !la);
+    // Abertos: no lugar da fila, mostra quem está sendo atendido agora.
+    if (filtro === 'ab') {
+      const ab = dados.emAtendimento || [];
+      el.innerHTML = ab.length ? ab.map(x => {
+        const mm = Math.max(0, Math.round((Date.now() - new Date(x.desde).getTime()) / 60000));
+        return '<div class="cd at"><b>' + e(x.nome) + '</b>' +
+          '<div class="chips"><span class="aberto ' + clsT(mm) + '">' + e(x.servidor) + ' · há ' + e(fmtT(mm)) + '</span></div>' +
+          (x.minha ? '<div class="acs"><button type="button" class="sm" data-meuab="' + e(x.id) + '">Abrir</button></div>'
+            : '<button type="button" class="sec sm" data-assumir="' + e(x.id) + '">Assumir</button>') + '</div>';
+      }).join('') : '<p class="sub">Ninguém em atendimento agora.</p>';
+      el.querySelectorAll('[data-meuab]').forEach(b => b.onclick = () => App.ir('atendimento', { atdId: b.dataset.meuab }));
+      el.querySelectorAll('[data-assumir]').forEach(b => b.onclick = () => assumir(b.dataset.assumir));
       return;
     }
-    el.innerHTML = lista.map((i, k) => {
-      const esp = esperaInfo(i.espera_min);
-      const prio = i.primeiro ? 'agendamento' : (i.no_fim ? 'reunião' : (i.prioridade ? 'prioridade' : (i.tipo === 'PSICO' ? 'psicossocial' : 'atendimento')));
-      const tags = [];
-      if (i.prioridade) tags.push('<span class="tg am">prioridade</span>');
-      if (i.primeiro) tags.push('<span class="tg az">agendado</span>');
-      if (i.no_fim) tags.push('<span class="tg ro">reunião</span>');
-      if (i.triado) tags.push('<span class="tg vd">triada</span>');
-      if (!i.cpf) tags.push('<span class="tg vm">sem CPF</span>');
-      return '<div class="cd' + (i.cpf ? '' : ' sem') + '" draggable="true" data-id="' + e(i.id) + '" data-k="' + k + '">' +
-        '<div class="prio" style="background:' + (i.cor || (i.prioridade ? '#fff3cd' : (i.tipo === 'PSICO' ? '#f1e8fa' : '#eef4fd'))) + '">' +
-        '<span class="pp">' + e(prio) + '</span>' +
-        '<span class="pe ' + esp.cls + '">' + e(esp.txt) + '</span></div>' +
-        '<div class="cdNome">' + e(i.nome) + '</div>' +
-        '<div class="cdSub">' + (i.cpf ? e(cpfMascara(i.cpf)) : '') + (i.cpf ? '' : ' · CPF não informado') +
-        ' · chegou ' + e(horaDe(i.entrada)) + '</div>' +
-        (i.classificacao ? '<div>' + tags.join('') + '<span class="tg">' + e(i.classificacao) + '</span></div>' : '<div>' + tags.join('') + '</div>') +
-        '<div class="cdAcoes"><button type="button" class="cheio" data-atender="' + e(i.id) + '">Atender</button>' +
-        '<button type="button" class="sec" data-triar="' + e(i.id) + '">Triagem</button>' +
-        '<button type="button" class="sec" data-excluir="' + e(i.id) + '" title="Excluir da fila">✕</button></div></div>';
-    }).join('');
-    el.querySelectorAll('[data-atender]').forEach(b => b.onclick = () => atender(b.dataset.atender));
-    el.querySelectorAll('[data-triar]').forEach(b => b.onclick = () => App.ir('triage', { chegadaId: b.dataset.triar }));
-    el.querySelectorAll('[data-excluir]').forEach(b => b.onclick = () => excluir(b.dataset.excluir));
-    ligaArrastar(el);
+    const lst = filtraLista();
+    if (la) {
+      el.innerHTML = lst.length ? '<div id="lista">' + lst.map((x, i) => cardFila(x, i)).join('') + '</div>' : '<p class="sub">Ninguém aguardando neste tipo.</p>';
+      el.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => selecionar(b.dataset.sel));
+      ligaArrastar(el.querySelector('#lista') || el);
+      $('bLista').innerHTML = '－ Recolher';
+    } else {
+      const x = lst[0];
+      el.innerHTML = x ? cardFila(x, 0) : '<p class="sub">Ninguém aguardando neste tipo.</p>';
+      if (x) { el.querySelector('[data-sel]').onclick = () => selecionar(x.id); ligaArrastar(el); }
+      $('bLista').innerHTML = '＋ Ver fila <span class="bdg">' + lst.length + '</span>';
+    }
   }
 
-  // ---------- "em atendimento" (os abertos, com Assumir) ----------
-  function desenhaEmAtendimento() {
-    const lista = dados.emAtendimento || [];
-    $('abTit').textContent = 'Em atendimento (' + lista.length + ')';
-    $('abLista').innerHTML = lista.length ? lista.map(a =>
-      '<div class="emat"><div class="txt"><b>' + e(a.nome) + '</b>' +
-      '<small>' + e(a.tipo === 'PSICO' ? 'psicossocial' : 'administrativo') + ' · ' + e(a.servidor || '—') + ' · nº ' + e(a.numero) + '</small></div>' +
-      (a.minha ? '<span class="tg vd">meu</span>'
-        : '<button type="button" class="sec sm" data-assumir="' + e(a.id) + '">Assumir</button>') + '</div>').join('')
-      : '<p class="mut" style="margin:8px 4px">Ninguém em atendimento.</p>';
-    $('abLista').querySelectorAll('[data-assumir]').forEach(b => b.onclick = () => assumir(b.dataset.assumir));
-  }
+  function toggleLista() { la = !la; try { localStorage.setItem('cras_fila_lista', la ? '1' : '0'); } catch (e2) { } desenhaLista(); }
 
-  // Faixa "você tem um atendimento aberto" no topo da gaveta.
-  function desenhaMeuAb() {
-    const meu = (dados.emAtendimento || []).filter(a => a.minha);
-    const el = $('ladoMeuAb');
-    if (!el) return;
-    el.classList.toggle('hide', !meu.length);
-    if (meu.length) el.querySelector('b').textContent = 'Você está atendendo ' + meu.map(a => a.nome).join(', ');
-    desenhaFaixa(meu);
+  // ---------- selecionar (abre a triagem na área principal) ----------
+  function selecionar(id) {
+    const x = (dados.itens || []).find(i => i.id === id);
+    if (!x) return;
+    document.body.classList.remove('drawer');
+    App.ir('atendimento', { selecionada: x });
   }
-
-  // Faixa amarela no alto da tela (#meuAb), igual à de hoje: avisa que você tem um atendimento aberto,
-  // há quanto tempo, e tem o botão "Abrir" para voltar a ele. Na própria ficha, diz só "Em atendimento".
-  function tempoDe(min) { return min < 60 ? min + ' min' : Math.floor(min / 60) + 'h' + String(min % 60).padStart(2, '0'); }
-  function desenhaFaixa(meu) {
-    const f = $('meuAb');
-    if (!f) return;
-    if (!meu) meu = ((dados && dados.emAtendimento) || []).filter(a => a.minha);
-    f.classList.toggle('hide', !meu.length);
-    if (!meu.length) { f.innerHTML = ''; return; }
-    const m = meu[0];
-    const min = Math.max(0, Math.round((Date.now() - new Date(m.desde).getTime()) / 60000));
-    const aqui = App.atual() === 'atendimento' && typeof Atendimento !== 'undefined' && Atendimento.ativoId() === m.id;
-    f.innerHTML = '<span style="flex:1">' + (aqui ? 'Em atendimento' : 'Você tem um atendimento aberto com') + ' <b>' + e(m.nome) + '</b> · há ' + e(tempoDe(min)) +
-      (meu.length > 1 ? ' · e mais ' + (meu.length - 1) : '') + '</span>' +
-      (aqui ? '' : '<button type="button" class="sm" data-meuab="' + e(m.id) + '">Abrir</button>');
-    const b = f.querySelector('[data-meuab]');
-    if (b) b.onclick = () => App.ir('atendimento', { atdId: b.dataset.meuab });
-  }
-  // O "há X min" anda sozinho, mesmo sem a fila mudar.
-  setInterval(() => { if (dados) desenhaFaixa(); }, 60000);
 
   // ---------- ações ----------
   async function atender(id) {
@@ -202,43 +218,48 @@ const Fila = (() => {
     const r = await App.tarefa(() => BD.rpc('atd_assumir', { p_atd: id }), 'Atendimento assumido.');
     if (r) { await carregar(); App.ir('atendimento'); }
   }
+  // Excluir da fila (chamado pela triagem, no atendimento.js).
   async function excluir(id) {
     const item = (dados.itens || []).find(i => i.id === id);
-    if (!item) return;
+    const nome = item ? item.nome : '';
     const motivo = await new Promise(ok => {
-      const j = App.janela('<h2>Excluir ' + e(item.nome) + ' da fila</h2>' +
+      const j = App.janela('<h2>Excluir ' + e(nome) + ' da fila</h2>' +
         '<label for="xMotivo">Motivo (opcional)</label><input id="xMotivo" placeholder="desistiu, duplicada, engano…">' +
         '<div class="row fim"><button type="button" class="sec" data-n>Cancelar</button><button type="button" class="dang" data-s>Excluir</button></div>');
       j.el.querySelector('[data-n]').onclick = () => { j.fechar(); ok(null); };
       j.el.querySelector('[data-s]').onclick = () => { const m = j.el.querySelector('#xMotivo').value.trim(); j.fechar(); ok(m); };
     });
-    if (motivo === null) return;
+    if (motivo === null) return false;
     const r = await App.tarefa(() => BD.rpc('fila_excluir', { p_chegada: id, p_motivo: motivo }));
-    if (r) carregar();
+    if (r) { carregar(); return true; }
+    return false;
   }
 
   // ---------- ordem manual (arrastar e soltar) ----------
   // Só se arrasta no filtro "Todos": com filtro, a lista na tela é parcial e a ordem mandada ao banco sairia errada.
   let arrastando = null;
-  function ligaArrastar(el) {
-    if (filtro !== 'todos') {
-      el.querySelectorAll('.cd[draggable]').forEach(cd => cd.setAttribute('draggable', 'false'));
-      return;
-    }
-    // O "soltar" da lista é ligado UMA vez só: a lista é redesenhada a cada mudança da fila (tempo real),
-    // e ligar de novo a cada desenho fazia um arraste mandar dezenas de pedidos iguais ao banco.
-    if (!el.dataset.arrastarLigado) {
-      el.dataset.arrastarLigado = '1';
-      el.addEventListener('dragend', async () => {
-        if (filtro !== 'todos') return;
-        const ids = Array.from(el.querySelectorAll('.cd')).map(c => c.dataset.id);
+  function ligaArrastar(listaEl) {
+    listaEl = listaEl || $('prox');
+    const raiz = $('prox');
+    if (!listaEl || !raiz) return;
+    const cards = listaEl.querySelectorAll('.cd[draggable]');
+    // Também só com a lista aberta: recolhida, só aparece 1 cartão, e o "soltar" mandaria ao banco uma ordem
+    // com uma pessoa só (o banco ligaria a ordem manual e o resto da fila ficaria sem posição).
+    if (filtro !== 'todos' || !la) { cards.forEach(cd => cd.setAttribute('draggable', 'false')); return; }
+    // O "soltar" é ligado UMA vez só no #prox (que não é recriado): a lista é redesenhada a cada
+    // mudança da fila (tempo real), e ligar de novo a cada desenho mandava dezenas de pedidos iguais.
+    if (!raiz.dataset.arrastarLigado) {
+      raiz.dataset.arrastarLigado = '1';
+      raiz.addEventListener('dragend', async () => {
+        if (filtro !== 'todos' || !la) return;
+        const ids = Array.from(raiz.querySelectorAll('.cd')).map(c => c.dataset.id);
         const original = (dados.itens || []).map(i => i.id);
         if (ids.join() === original.join()) return;
         const r = await App.tarefa(() => BD.rpc('fila_ordem', { p_ids: ids }));
         if (r) { dados = r; desenhar(); } else desenhar();
       });
     }
-    el.querySelectorAll('.cd[draggable]').forEach(cd => {
+    cards.forEach(cd => {
       cd.addEventListener('dragstart', ev => { arrastando = cd; cd.classList.add('arrastando'); ev.dataTransfer.effectAllowed = 'move'; });
       cd.addEventListener('dragend', () => { cd.classList.remove('arrastando'); arrastando = null; });
       cd.addEventListener('dragover', ev => {
@@ -247,199 +268,150 @@ const Fila = (() => {
         if (arrastando && alvo && alvo !== arrastando) {
           const box = alvo.getBoundingClientRect();
           const meio = box.top + box.height / 2;
-          el.insertBefore(arrastando, ev.clientY < meio ? alvo : alvo.nextSibling);
+          listaEl.insertBefore(arrastando, ev.clientY < meio ? alvo : alvo.nextSibling);
         }
       });
       cd.addEventListener('drop', ev => { ev.preventDefault(); });
     });
   }
 
-  // ---------- adicionar à fila (janela) ----------
-  function addJanela() {
-    const j = App.janela('<h2>Adicionar à fila</h2>' +
-      '<label for="aNome">Nome</label><input id="aNome" autocomplete="off">' +
-      '<label for="aCpf">CPF (opcional)</label><input id="aCpf" autocomplete="off" inputmode="numeric" maxlength="14"><div class="dica" id="aCpfDica"></div>' +
-      '<label for="aClass">Classificação (opcional)</label><select id="aClass"></select>' +
-      '<details class="obsBox"><summary>Observação (opcional)</summary><textarea id="aObs" rows="2"></textarea></details>' +
-      '<div class="row fim" style="margin-top:12px"><button type="button" class="sec" data-n>Cancelar</button>' +
-      '<button type="button" class="sec" id="aOrient">Orientação</button>' +
-      '<button type="button" id="aAdd">Adicionar</button>' +
-      '<button type="button" class="ok" id="aAtender">Atender agora</button></div>');
-    const q = s => j.el.querySelector(s);
-    q('[data-n]').onclick = j.fechar;
-    // lista de classificações que ficam na fila
-    classificacoes(true).then(cs => {
-      q('#aClass').innerHTML = '<option value="">— mesma de quem atende —</option>' +
-        cs.map(c => '<option value="' + c.id + '">' + e(c.nome) + '</option>').join('');
-    }).catch(() => { });
-    // CPF: mascara e mostra o nome de quem já passou pelo sistema novo
-    q('#aCpf').oninput = ev => {
-      const v = soDigitos(ev.target.value);
-      ev.target.value = v.length > 11 ? cpfMascara(v.slice(0, 11)) : cpfMascara(v);
-      const dica = q('#aCpfDica');
-      dica.textContent = '';
-      if (soDigitos(ev.target.value).length === 11) {
-        BD.rpc('pessoa_por_cpf', { p_cpf: soDigitos(ev.target.value) }).then(p => {
-          if (p && p.nome) dica.textContent = 'Já atendemos: ' + p.nome;
-        }).catch(() => { });
-      }
-    };
-    const ler = () => ({
-      nome: q('#aNome').value.trim(),
-      cpf: soDigitos(q('#aCpf').value),
-      classificacao: q('#aClass').value ? Number(q('#aClass').value) : null,
-      obs: q('#aObs').value.trim()
-    });
-    const mandar = async (acao) => {
-      const d = ler();
-      if (!d.nome) return App.aviso('Digite o nome.', 'err');
-      if (d.cpf && d.cpf.length !== 11) return App.aviso('O CPF precisa ter 11 números. Deixe em branco se não souber.', 'err');
-      q('[data-n]').disabled = q('#aAdd').disabled = q('#aOrient').disabled = q('#aAtender').disabled = true;
-      try {
-        let r = await BD.rpc('fila_adicionar', { p_nome: d.nome, p_cpf: d.cpf || null, p_classificacao: d.classificacao, p_obs: d.obs || null, p_acao: acao });
-        if (r && r.duplicado) {
-          const sim = await App.confirmar('Já existe uma pessoa com este nome aguardando. Adicionar mesmo assim?', 'Adicionar', true);
-          if (!sim) { j.fechar(); return; }
-          r = await BD.rpc('fila_adicionar', { p_nome: d.nome, p_cpf: d.cpf || null, p_classificacao: d.classificacao, p_obs: d.obs || null, p_acao: acao, p_confirmar: true });
-        }
-        App.aviso(r && r.mensagem ? r.mensagem : 'Pronto.', 'ok');
-        j.fechar();
-        await carregar();
-        if (acao === 'ATENDER') App.ir('atendimento');
-      } catch (erro) {
-        App.aviso(erro.message, 'err');
-      } finally {
-        q('[data-n]').disabled = q('#aAdd').disabled = q('#aOrient').disabled = q('#aAtender').disabled = false;
-      }
-    };
-    q('#aAdd').onclick = () => mandar('');
-    q('#aOrient').onclick = () => mandar('ORIENT');
-    q('#aAtender').onclick = () => mandar('ATENDER');
+  // ---------- bolha de adicionar ----------
+  function toggleAdd() {
+    const b = $('bolha');
+    const abrir = b.classList.contains('hide');
+    b.classList.toggle('hide', !abrir);
+    if (abrir) { $('cpf').focus(); armaBolha(); }
+    else { clearTimeout(bolT); clearTimeout(bolL); }
+  }
+  // Fecha sozinha depois de 30 s parada; limpa o que foi digitado depois de 2 min parada.
+  let bolT = null, bolL = null;
+  function armaBolha() { clearTimeout(bolT); clearTimeout(bolL); bolT = setTimeout(() => $('bolha').classList.add('hide'), 30000); bolL = setTimeout(limpaBolha, 120000); }
+  function limpaBolha() {
+    clearTimeout(bolL);
+    ['nome', 'cpf'].forEach(k => { const el = $(k); if (el) { el.value = ''; el.dataset.auto = ''; el.dataset.ult = ''; } });
+    const n = $('ncl'); if (n) n.value = '';
+    const od = $('nobsD'); if (od) od.open = false;
+    const ob = $('nobs'); if (ob) ob.value = '';
+    const h = $('cpfH'); if (h) h.textContent = '';
+  }
+  // CPF primeiro: com 11 números, procura o nome (base de pessoas) e preenche o campo do nome
+  // se ele estiver vazio ou tiver sido preenchido por esta mesma busca (data-auto).
+  async function cpfBusca() {
+    const c = $('cpf'), nEl = $('nome'), h = $('cpfH');
+    const d = soDigitos(c.value);
+    if (h) h.textContent = '';
+    if (d.length !== 11 || d === c.dataset.ult) return;
+    c.dataset.ult = d;
+    const v = nEl.value.trim();
+    if (v && !/^SEM NOME/i.test(v) && !nEl.dataset.auto && /\s/.test(v)) return;
+    if (h) h.textContent = 'Procurando o nome…';
+    const p = await BD.rpc('pessoa_por_cpf', { p_cpf: d }).catch(() => null);
+    if (soDigitos(c.value) !== d) return;
+    if (p && p.nome) { nEl.value = p.nome; nEl.dataset.auto = '1'; if (h) h.textContent = '✔ Nome encontrado na base de pessoas.'; }
+    else if (h) h.textContent = 'CPF não encontrado na base: digite o nome.';
+  }
+  // acao: '' = só coloca na fila · 'ATENDER' = coloca e já abre o atendimento · 'ORIENT' = registra como orientação.
+  async function addNome(acao, conf) {
+    acao = acao || '';
+    const nm = $('nome').value.trim() || $('cpf').value.trim();
+    if (acao === 'ORIENT' && !conf && !(await App.confirmar('Registrar ' + (nm || 'esta pessoa') + ' como ORIENTAÇÃO?\nNão entra na fila: fica como ATENDIDO TRIAGEM / ORIENTAÇÃO e vai para o REGISTRO como ORIENTAÇÕES TRIAGEM (atendimento administrativo seu). A observação vai junto.', 'Registrar orientação'))) return;
+    const d = { nome: $('nome').value.trim(), cpf: soDigitos($('cpf').value), classificacao: $('ncl').value ? Number($('ncl').value) : null, obs: $('nobs').value.trim() };
+    if (!d.nome && !d.cpf) return App.aviso('Digite o nome (ou o CPF de alguém já cadastrado).', 'err');
+    if (d.cpf && d.cpf.length !== 11) return App.aviso('O CPF precisa ter 11 números. Deixe em branco se não souber.', 'err');
+    let r;
+    try {
+      r = await BD.rpc('fila_adicionar', { p_nome: d.nome, p_cpf: d.cpf || null, p_classificacao: d.classificacao, p_obs: d.obs || null, p_acao: acao, p_confirmar: !!conf });
+    } catch (erro) { return App.aviso(erro.message, 'err'); }
+    if (r && r.duplicado) {
+      if (await App.confirmar(r.mensagem, 'Adicionar mesmo assim')) return addNome(acao, true);
+      return;
+    }
+    App.aviso(r.mensagem, 'ok');
+    limpaBolha();
+    await carregar();
+    if (acao === 'ATENDER') App.ir('atendimento');
+    $('cpf').focus();
   }
 
-  // ---------- triagem (ficha que salva sozinha) ----------
-  const Triagem = (() => {
-    let el = null, chegada = null;
-    const salvarAuto = debounce(auto, 700);
-
-    async function abrir(elemento, ctx, d) {
-      el = elemento;
-      const id = (d && d.chegadaId) || (d && d.chegada && d.chegada.id);
-      if (!id) return App.ir('atendimento');
-      // acha a chegada na fila carregada (ou já veio no contexto)
-      chegada = (d && d.chegada) || ((dados && dados.itens || []).find(i => i.id === id));
-      if (!chegada) { await carregar(); chegada = (dados.itens || []).find(i => i.id === id); }
-      if (!chegada) { el.innerHTML = '<p class="mut">Esta pessoa não está mais na fila.</p>'; return; }
-      const cs = await classificacoes(true).catch(() => []);
-      el.innerHTML = '<div class="ficha"><div class="cab"><h2>Triagem</h2>' +
-        '<button type="button" class="sec sm" data-voltar>‹ Voltar</button></div>' +
-        '<div class="card"><label for="tNome">Nome</label><input id="tNome" value="' + e(chegada.nome) + '">' +
-        '<label for="tCpf">CPF</label><input id="tCpf" inputmode="numeric" maxlength="14" value="' + e(chegada.cpf ? cpfMascara(chegada.cpf) : '') + '"><div class="dica" id="tCpfDica"></div>' +
-        '<label for="tClass">Classificação</label><select id="tClass">' +
-        '<option value="">— escolha —</option>' +
-        cs.map(c => '<option value="' + c.id + '"' + (chegada.classificacao_id === c.id ? ' selected' : '') + '>' + e(c.nome) + '</option>').join('') +
-        '</select>' +
-        '<label for="tObs">Observação</label><textarea id="tObs" rows="3">' + e(chegada.obs || '') + '</textarea>' +
-        '<div class="row fim"><button type="button" class="ok" id="tAtender">Atender</button>' +
-        '<button type="button" class="sec" id="tOrient">Concluir como orientação</button>' +
-        '<button type="button" id="tSalvar">Salvar triagem</button></div></div></div>';
-      el.querySelector('[data-voltar]').onclick = () => App.ir('atendimento');
-      el.querySelector('#tNome').oninput = salvarAuto;
-      el.querySelector('#tCpf').oninput = () => { mascaraCpf('tCpf'); salvarAuto(); };
-      el.querySelector('#tObs').oninput = salvarAuto;
-      el.querySelector('#tAtender').onclick = async () => {
-        await esperaAuto();
-        const r = await App.tarefa(() => BD.rpc('atd_puxar', { p_chegada: chegada.id }), 'Atendimento aberto.');
-        if (r) { await carregar(); App.ir('atendimento'); }
-      };
-      el.querySelector('#tOrient').onclick = async () => {
-        const ok = await App.confirmar('Registrar como orientação e tirar da fila?', 'Orientação');
-        if (!ok) return;
-        await esperaAuto();
-        const r = await App.tarefa(() => BD.rpc('fila_orientacao', { p_chegada: chegada.id, p_texto: el.querySelector('#tObs').value.trim() }));
-        if (r) { App.aviso(r.mensagem || 'Orientação registrada.', 'ok'); await carregar(); App.ir('atendimento'); }
-      };
-      el.querySelector('#tSalvar').onclick = async () => {
-        await esperaAuto();
-        const r = await App.tarefa(() => BD.rpc('fila_triar', { p_chegada: chegada.id, p_dados: ler() }));
-        if (r) { App.aviso(r.mensagem || 'Triagem salva.', 'ok'); await carregar(); App.ir('atendimento'); }
-      };
-    }
-
-    // Atenção: aqui "$" é getElementById, então o id vai SEM o "#" (com "#" volta null e a triagem quebrava).
-    function mascaraCpf(id) {
-      const i = $(id), v = soDigitos(i.value);
-      i.value = cpfMascara(v);
-      const dica = $('tCpfDica');
-      dica.textContent = '';
-      if (v.length === 11) {
-        BD.rpc('pessoa_por_cpf', { p_cpf: v }).then(p => {
-          if (p && p.nome && p.nome !== $('tNome').value) dica.textContent = 'Já atendemos: ' + p.nome;
-        }).catch(() => { });
-      }
-    }
-
-    function ler() {
-      return {
-        nome: $('tNome').value.trim(),
-        cpf: soDigitos($('tCpf').value),
-        classificacao: $('tClass').value ? Number($('tClass').value) : null,
-        obs: $('tObs').value.trim()
-      };
-    }
-    // Salvamento automático: só os dados (não marca a triagem nem cria a pessoa).
-    // "emCurso" guarda o salvamento que está indo, para o Atender/Orientação/Salvar esperarem por ele.
-    let emCurso = null;
-    async function auto() {
-      if (!el || !chegada || !$('tNome')) return;
-      const d = ler();
-      if (!d.nome || d.nome.length < 2) return;
-      emCurso = BD.rpc('fila_triar', { p_chegada: chegada.id, p_dados: { so_dados: true, nome: d.nome, cpf: d.cpf, obs: d.obs } })
-        .then(() => carregar())
-        .catch(() => { /* salvar sozinho não incomoda com erro */ });
-      await emCurso;
-      emCurso = null;
-    }
-    // Antes de um botão: corta a espera de 700 ms e grava já o que foi digitado por último.
-    async function esperaAuto() {
-      if (salvarAuto.pendente()) { salvarAuto.cancelar(); await auto(); }
-      else if (emCurso) await emCurso;
-    }
-
-    return { abrir };
-  })();
+  // ---------- faixa amarela (#meuAb) ----------
+  function desenhaFaixa(meu) {
+    const f = $('meuAb');
+    if (!f) return;
+    if (!meu) meu = ((dados && dados.emAtendimento) || []).filter(a => a.minha);
+    f.classList.toggle('hide', !meu.length);
+    if (!meu.length) { f.innerHTML = ''; return; }
+    const m = meu[0];
+    const min = Math.max(0, Math.round((Date.now() - new Date(m.desde).getTime()) / 60000));
+    const aqui = App.atual() === 'atendimento' && typeof Atendimento !== 'undefined' && Atendimento.ativoId() === m.id;
+    f.innerHTML = '<span style="flex:1">' + (aqui ? 'Em atendimento' : 'Você tem um atendimento aberto com') + ' <b>' + e(m.nome) + '</b> · há ' + e(fmtT(min)) +
+      (meu.length > 1 ? ' · e mais ' + (meu.length - 1) : '') + '</span>' +
+      (aqui ? '' : '<button type="button" class="sm" data-meuab="' + e(m.id) + '">Abrir</button>');
+    const b = f.querySelector('[data-meuab]');
+    if (b) b.onclick = () => App.ir('atendimento', { atdId: b.dataset.meuab });
+  }
+  // O "há X min" anda sozinho, mesmo sem a fila mudar.
+  setInterval(() => { if (dados) desenhaFaixa(); }, 60000);
 
   // ---------- tempo real ----------
   function assinar() {
     if (canal) return;
     canal = BD.cli.channel('fila')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'fila_sinal' }, () => {
-        if (document.body.classList.contains('ok-fila') || $('ladoItens')) carregar();
+        if (document.body.classList.contains('ok-fila') || $('prox')) carregar();
       })
       .subscribe();
   }
 
-  // ---------- começo (chamado pelo login depois de entrar) ----------
+  // ---------- começo ----------
   let ligado = false;
   function iniciar() {
     document.body.classList.add('ok-fila');
+    try { la = localStorage.getItem('cras_fila_lista') !== '0'; } catch (e2) { }
     if (!ligado) {
       ligado = true;
-      // abre/fecha a gaveta
-      $('filaPainel').addEventListener('mouseenter', () => document.body.classList.add('drawer'));
-      $('filaPainel').addEventListener('mouseleave', () => document.body.classList.remove('drawer'));
-      $('filaPainel').addEventListener('click', () => document.body.classList.add('drawer'));
-      $('bFila').addEventListener('click', () => document.body.classList.toggle('drawer'));
-      document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.body.classList.remove('drawer'); });
-      // tira: filtros + abrir
-      [['fTiraFila', 'todos'], ['fTiraTri', 'sem'], ['fTiraAdm', 'adm'], ['fTiraPsi', 'psico']].forEach(([id, f]) => {
-        $(id).addEventListener('click', () => { filtro = f; document.body.classList.add('drawer'); desenhaItens(); });
+      // abre/fecha a gaveta: com mouse, ao passar por cima (0,14 s) e fecha ao sair (0,3 s); toque, pelo clique.
+      const painel = $('filaPainel');
+      let phT = null;
+      painel.addEventListener('mouseenter', () => {
+        if (window.matchMedia && matchMedia('(hover: none)').matches) return;
+        clearTimeout(phT); phT = setTimeout(() => document.body.classList.add('drawer'), 140);
       });
-      $('fTiraAb').addEventListener('click', () => { document.body.classList.add('drawer'); });
-      document.querySelectorAll('#ladoFiltros button').forEach(b => b.addEventListener('click', () => { filtro = b.dataset.f; desenhaItens(); }));
-      $('ladoAdd').addEventListener('click', addJanela);
-      $('ladoMeuAb').addEventListener('click', () => App.ir('atendimento'));
-      $('ladoRest').addEventListener('click', async () => {
+      painel.addEventListener('mouseleave', () => {
+        if (window.matchMedia && matchMedia('(hover: none)').matches) return;
+        clearTimeout(phT); phT = setTimeout(() => {
+          const a = document.activeElement;
+          if (arrastando || (a && a.closest && a.closest('aside') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) return;
+          document.body.classList.remove('drawer');
+        }, 300);
+      });
+      $('bFila').addEventListener('click', () => document.body.classList.toggle('drawer'));
+      // clicando fora fecha a gaveta (a menos que tenha clicado dentro dela ou no botão)
+      document.addEventListener('click', ev => {
+        if (!document.body.classList.contains('drawer')) return;
+        if (ev.composedPath().some(n => n.tagName === 'ASIDE' || n.id === 'bFila' || n.id === 'bolha')) return;
+        document.body.classList.remove('drawer');
+      });
+      document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.body.classList.remove('drawer'); });
+      // cabeçalho da gaveta
+      $('bAdd').addEventListener('click', toggleAdd);
+      $('bAtu').addEventListener('click', carregar);
+      // bolha
+      $('cpf').addEventListener('input', ev => { ev.target.value = maskCpf(ev.target.value); armaBolha(); cpfBusca(); });
+      $('cpf').addEventListener('keydown', ev => { if (ev.key === 'Enter') addNome(''); });
+      $('nome').addEventListener('input', () => { armaBolha(); $('nome').dataset.auto = ''; });
+      $('nome').addEventListener('keydown', ev => { if (ev.key === 'Enter') addNome(''); });
+      $('ncl').addEventListener('change', armaBolha);
+      $('nobs').addEventListener('input', armaBolha);
+      $('bColocar').addEventListener('click', () => addNome(''));
+      $('bAtender').addEventListener('click', () => addNome('ATENDER'));
+      $('bOrient').addEventListener('click', () => addNome('ORIENT'));
+      // classificação da bolha
+      classificacoes(true).then(cs => {
+        $('ncl').innerHTML = '<option value="">— triagem depois —</option>' + cs.map(c => '<option value="' + c.id + '">' + e(c.nome) + '</option>').join('');
+      }).catch(() => { });
+      // lista: Recolher / Ver fila + voltar à ordem automática
+      $('bLista').addEventListener('click', toggleLista);
+      $('bAuto').addEventListener('click', async () => {
         const r = await App.tarefa(() => BD.rpc('fila_restaurar'), 'Ordem automática.');
         if (r) { dados = r; desenhar(); }
       });
@@ -452,8 +424,5 @@ const Fila = (() => {
     if (canal) { try { BD.cli.removeChannel(canal); } catch (e) { } canal = null; }
   }
 
-  // A triagem é uma "tela" que não aparece na barra (menu:false): só se entra clicando num cartão.
-  App.registrar({ id: 'triage', titulo: 'Triagem', menu: false, pode: () => true, abrir: Triagem.abrir });
-
-  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos, desenhaFaixa: () => desenhaFaixa() };
+  return { iniciar, parar, carregar, classificacoes, demandas, cpfMascara, soDigitos, desenhaFaixa, excluir, selecionar };
 })();

@@ -18,6 +18,10 @@ const Atendimento = (() => {
   let classes = [];     // classificações "que ficam na fila" (para encaminhar)
   let estado = null;    // rascunho em memória: { dem:[4 ids], ex:[4 dados], desc, enc }
   let certs = {};       // resultado da busca de certidões (id → certidão)
+  let selecionada = null; // a chegada em triagem (rSel), quando não há atendimento aberto
+  // O que a aba está mostrando agora: 'ini' (Início), 'sel' (triagem) ou 'atd' (ficha do atendimento).
+  // A faixa amarela usa: com a triagem na tela, o atendimento aberto NÃO está à vista, e ela tem que mostrar "Abrir".
+  let modo = '';
 
   // ---------- rascunho (12 h) ----------
   const RASC = 12 * 3600000;
@@ -52,23 +56,39 @@ const Atendimento = (() => {
   function maskCpf(v) { const d = soDigitos(v).slice(0, 11); return d.length > 9 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/, '$1.$2.$3-$4') : d.length > 6 ? d.replace(/(\d{3})(\d{3})(\d{1,3})/, '$1.$2.$3') : d.length > 3 ? d.replace(/(\d{3})(\d{1,3})/, '$1.$2') : d; }
   function maskTel(v) { const d = soDigitos(v).slice(0, 11); return d.length > 10 ? d.replace(/(\d{2})(\d{5})(\d{1,4})/, '($1) $2-$3') : d.length > 6 ? d.replace(/(\d{2})(\d{4})(\d{1,4})/, '($1) $2-$3') : d.length > 2 ? d.replace(/(\d{2})(\d{1,5})/, '($1) $2') : d; }
   function maskData(v) { const d = soDigitos(v).slice(0, 8); return d.length > 4 ? d.replace(/(\d{2})(\d{2})(\d{1,4})/, '$1/$2/$3') : d.length > 2 ? d.replace(/(\d{2})(\d{1,2})/, '$1/$2') : d; }
-  function debounce(fn, ms) { let t = null; return function () { const a = arguments; clearTimeout(t); t = setTimeout(() => fn.apply(null, a), ms); }; }
+  function debounce(fn, ms) {
+    let t = null;
+    const f = function () { const a = arguments; clearTimeout(t); t = setTimeout(() => { t = null; fn.apply(null, a); }, ms); };
+    f.pendente = () => t !== null;
+    f.cancelar = () => { clearTimeout(t); t = null; };
+    return f;
+  }
   const gravarDepois = debounce(rascGravar, 500);
 
   // ---------- carregar ----------
   async function abrir(elemento, ctx, d) {
     el = elemento;
-    const r = await App.tarefa(() => BD.rpc('meus_atendimentos'));
-    meus = (r && r.itens) || [];
-    if (!meus.length) {
-      // Sem atendimento aberto, esta aba é o "Início": boas-vindas e como usar.
-      inicio(el, ctx);
+    if (d && d.selecionada) {
+      // Clicou num cartão da fila: abre a triagem (rSel) daquela pessoa.
+      // Se a ficha de um atendimento estava aberta, grava o rascunho na hora (o normal espera 0,5 s).
+      if (modo === 'atd' && ativo) rascGravar();
+      selecionada = d.selecionada;
+      rSel();
       return;
     }
-    demandas = await Fila.demandas().catch(() => []);
-    classes = await Fila.classificacoes(true).catch(() => []);
-    ativo = meus.find(x => x.id === (d && d.atdId)) || meus[meus.length - 1];
-    desenhar();
+    const r = await App.tarefa(() => BD.rpc('meus_atendimentos'));
+    meus = (r && r.itens) || [];
+    if (meus.length) {
+      selecionada = null;
+      demandas = await Fila.demandas().catch(() => []);
+      classes = await Fila.classificacoes(true).catch(() => []);
+      ativo = meus.find(x => x.id === (d && d.atdId)) || meus[meus.length - 1];
+      desenhar();
+    } else if (selecionada) {
+      rSel();
+    } else {
+      inicio(el, ctx);
+    }
   }
 
   // O nome da aba acompanha o estado: "Início" sem atendimento, "Atendimento" com atendimento aberto.
@@ -81,6 +101,7 @@ const Atendimento = (() => {
 
   // Boas-vindas (o que era a aba "Início").
   function inicio(el, ctx) {
+    modo = 'ini';
     rotuloAba(false);
     const u = ctx.usuario;
     const hoje = String(ctx.hoje || '').split('-').reverse().join('/');
@@ -88,14 +109,159 @@ const Atendimento = (() => {
       '<p>Hoje: ' + e(hoje) + ' · Perfil: ' + e(u.perfil) + (u.nivel !== 'NORMAL' ? ' · ' + e(u.nivel) : '') + '</p></div>' +
       '<div class="card"><h2>Como usar</h2>' +
       '<ul style="margin:0;padding-left:20px;line-height:1.8">' +
-      '<li><b>Fila</b>: fica na gaveta à esquerda. Toque na tira para abri-la; clique em <b>Atender</b> para começar um atendimento, ou em <b>Triagem</b> para preencher a ficha.</li>' +
-      '<li><b>Adicionar</b>: o botão <b>+ Adicionar</b> (na gaveta) põe alguém na fila, orienta ou já atende na hora.</li>' +
+      '<li><b>Fila</b>: fica na gaveta à esquerda. Passe o mouse (ou toque) na tira para abri-la; clique no nome da pessoa para abrir a triagem aqui, com o botão <b>Atender</b>.</li>' +
+      '<li><b>Adicionar</b>: o botão <b>＋</b> (no alto da gaveta) põe alguém na fila, orienta ou já atende na hora.</li>' +
       '<li><b>Atendimento</b>: esta aba mostra quem você está atendendo, com as demandas e os botões Finalizar, Encaminhar, Devolver e Orientação.</li>' +
       '</ul></div>';
   }
 
+  // ---------- triagem (rSel): a ficha da pessoa selecionada, que salva sozinha ----------
+  // Os botões (Atender, Finalizar, Orientação) esperam o salvamento automático terminar,
+  // porque o banco confere o nome da pessoa: se o automático trocou o nome, o botão já usa o novo.
+  const selAuto = debounce(selAutoSalvar, 2500);
+  let selEmCurso = null;
+  let selClass = [];   // classificações da triagem (para o aviso "outra área")
+
+  function rSel() {
+    if (!el || !selecionada) return;
+    modo = 'sel';
+    rotuloAba(true);
+    const x = selecionada;
+    el.innerHTML = '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Triagem e atendimento</h2>' +
+      '<span id="triAutoH" class="sub"></span>' +
+      '<button type="button" class="ghost sm" id="sSalvar" title="Salvar agora nome, CPF e observação (eles também se salvam sozinhos ao digitar). Não marca a triagem.">💾 Salvar dados</button></div>' +
+      '<div class="g2"><div><label for="scpf">CPF</label><input id="scpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="' + e(x.cpf ? cpfMascara(x.cpf) : '') + '"></div>' +
+      '<div><label for="snome">Nome</label><input id="snome" value="' + e(x.nome) + '"></div></div><div id="scpfH" class="sub"></div>' +
+      '<label for="sst">Classificação</label><select id="sst"></select>' +
+      '<label for="sobs">Observação da triagem <small style="font-weight:400">(segue para a descrição do atendimento)</small></label>' +
+      '<textarea id="sobs" rows="2" maxlength="1500">' + e(x.obs || '') + '</textarea>' +
+      '<div id="hint" class="sub"></div>' +
+      '<div class="acs"><button type="button" id="bAt" class="ok">Atender</button>' +
+      '<button type="button" class="sec" id="sFinalizar">Finalizar triagem</button>' +
+      '<button type="button" class="amarelo" id="sOrient">Concluir como orientação</button></div>' +
+      '<div class="acs"><button type="button" class="lnk" style="color:#c62828" id="sExcluir">Excluir da fila</button></div></div>';
+    Fila.classificacoes(true).then(cs => {
+      selClass = cs;
+      const s = $('sst');
+      if (!s) return;
+      s.innerHTML = cs.map(c => '<option value="' + c.id + '"' + (c.id === x.classificacao_id ? ' selected' : '') + '>' + e(c.nome) + '</option>').join('');
+      chkAtenderSel();
+    }).catch(() => { });
+    $('scpf').addEventListener('input', ev => { ev.target.value = maskCpf(ev.target.value); selCpfBusca(); selAuto(); });
+    $('snome').addEventListener('input', () => { $('snome').dataset.auto = ''; selAuto(); });
+    $('sobs').addEventListener('input', selAuto);
+    $('sst').addEventListener('change', chkAtenderSel);
+    $('sSalvar').onclick = async () => { await selEsperaAuto(); await selSalvarDados(); };
+    $('bAt').onclick = atenderSel;
+    $('sFinalizar').onclick = () => selSalvar(false);
+    $('sOrient').onclick = () => selSalvar(true);
+    $('sExcluir').onclick = excluirSel;
+  }
+
+  // "Esta classificação é de outra área": o banco barra o puxar; aqui só avisa na tela.
+  function chkAtenderSel() {
+    const s = $('sst'); if (!s || !selClass.length) return;
+    const c = selClass.find(x => x.id === Number(s.value));
+    if (!c) return;
+    const u = App.ctx().usuario;
+    const pode = u.perfil === 'GERAL' || (u.perfil === 'OFICIAL' && c.tipo === 'ADM') || (u.perfil === 'PSICOSSOCIAL' && c.tipo === 'PSICO');
+    $('bAt').disabled = !pode;
+    $('hint').textContent = pode ? 'Ao tocar em Atender, a pessoa passa para ATENDIDO na planilha e você segue com as demandas.' : 'Esta classificação é de outra área: você pode salvar a triagem, mas o atendimento é de outro perfil.';
+  }
+
+  function selLer() {
+    return {
+      nome: $('snome').value.trim(),
+      cpf: soDigitos($('scpf').value),
+      classificacao: $('sst').value ? Number($('sst').value) : null,
+      obs: $('sobs').value.trim()
+    };
+  }
+
+  async function selCpfBusca() {
+    const c = $('scpf'), nEl = $('snome'), h = $('scpfH');
+    const d = soDigitos(c.value);
+    if (h) h.textContent = '';
+    if (d.length !== 11 || d === c.dataset.ult) return;
+    c.dataset.ult = d;
+    const v = nEl.value.trim();
+    if (v && !/^SEM NOME/i.test(v) && !nEl.dataset.auto && /\s/.test(v)) return;
+    if (h) h.textContent = 'Procurando o nome…';
+    const p = await BD.rpc('pessoa_por_cpf', { p_cpf: d }).catch(() => null);
+    if (soDigitos(c.value) !== d) return;
+    if (p && p.nome) { nEl.value = p.nome; nEl.dataset.auto = '1'; if (h) h.textContent = '✔ Nome encontrado na base.'; }
+    else if (h) h.textContent = 'CPF não encontrado na base: digite o nome.';
+  }
+
+  async function selAutoSalvar() {
+    if (!selecionada || !$('snome')) return;
+    const d = selLer();
+    if (!d.nome || (d.cpf && d.cpf.length !== 11)) return;
+    const h = $('triAutoH'); if (h) h.textContent = 'salvando…';
+    const p = BD.rpc('fila_triar', { p_chegada: selecionada.id, p_dados: { so_dados: true, nome: d.nome, cpf: d.cpf, obs: d.obs } });
+    selEmCurso = p;
+    try {
+      const r = await p;
+      if (r && r.chegada) { selecionada.nome = r.chegada.nome; selecionada.cpf = r.chegada.cpf; }
+      if (Fila.carregar) Fila.carregar();
+      const h2 = $('triAutoH'); if (h2) h2.textContent = '✔ salvo sozinho';
+    } catch (erro) {
+      const h2 = $('triAutoH'); if (h2) h2.textContent = 'não salvou sozinho: ' + (erro.message || '');
+      if (/já foi atendida|em atendimento/i.test(erro.message || '')) {
+        App.aviso((erro.message || '') + ' Atualize a tela.', 'err');
+        selecionada = null; inicio(el, App.ctx());
+      }
+    } finally {
+      if (selEmCurso === p) selEmCurso = null;
+    }
+  }
+
+  async function selEsperaAuto() {
+    if (selAuto.pendente()) { selAuto.cancelar(); await selAutoSalvar(); }
+    else if (selEmCurso) await selEmCurso;
+  }
+
+  async function selSalvarDados() {
+    const r = await App.tarefa(() => BD.rpc('fila_triar', { p_chegada: selecionada.id, p_dados: { so_dados: true, nome: selLer().nome, cpf: selLer().cpf, obs: selLer().obs } }));
+    if (r && r.chegada) { selecionada.nome = r.chegada.nome; selecionada.cpf = r.chegada.cpf; }
+    if (Fila.carregar) Fila.carregar();
+  }
+
+  async function atenderSel() {
+    await selEsperaAuto();
+    // Salva a triagem (classificação inclusive) antes de puxar.
+    const salvo = await App.tarefa(() => BD.rpc('fila_triar', { p_chegada: selecionada.id, p_dados: selLer() }));
+    if (!salvo) return;
+    const r = await App.tarefa(() => BD.rpc('atd_puxar', { p_chegada: selecionada.id }), 'Atendimento aberto.');
+    if (r) { selecionada = null; if (Fila.carregar) Fila.carregar(); App.ir('atendimento'); }
+  }
+
+  async function selSalvar(orientar) {
+    await selEsperaAuto();
+    const x = selecionada;
+    if (orientar) {
+      if (!(await App.confirmar('Concluir ' + (x.nome || 'esta pessoa') + ' como ORIENTAÇÃO?\nEla sai da fila como ATENDIDO TRIAGEM / ORIENTAÇÃO e entra no REGISTRO como ORIENTAÇÕES TRIAGEM (atendimento administrativo seu). A observação vai junto.', 'Concluir como orientação'))) return;
+      const r = await App.tarefa(() => BD.rpc('fila_orientacao', { p_chegada: x.id, p_texto: $('sobs').value.trim() }));
+      if (r) { App.aviso(r.mensagem || 'Orientação registrada.', 'ok'); selecionada = null; if (Fila.carregar) Fila.carregar(); App.ir('atendimento'); }
+    } else {
+      const r = await App.tarefa(() => BD.rpc('fila_triar', { p_chegada: x.id, p_dados: selLer() }), 'Triagem salva.');
+      if (r) { selecionada = null; if (Fila.carregar) Fila.carregar(); App.ir('atendimento'); }
+    }
+  }
+
+  async function excluirSel() {
+    const x = selecionada;
+    if (typeof Fila !== 'undefined' && Fila.excluir) {
+      const ok = await Fila.excluir(x.id);
+      if (!ok) return;
+    }
+    selecionada = null;
+    App.ir('atendimento');
+  }
+
   function desenhar() {
     if (!el || !meus.length) return;
+    modo = 'atd';
     rotuloAba(true);
     const tabs = meus.map(a =>
       '<button type="button" data-tab="' + e(a.id) + '"' + (a.id === ativo.id ? ' class="on"' : '') + '>' + e(a.nome) + '</button>').join('');
@@ -478,5 +644,6 @@ const Atendimento = (() => {
 
   App.registrar({ id: 'atendimento', titulo: 'Início', pode: () => true, abrir: abrir });
   // ativoId: quem está aberto na ficha agora (a faixa amarela usa para saber se você já está nele).
-  return { abrir, ativoId: () => (el && meus.length && ativo ? ativo.id : null) };
+  // selecionadaId: quem está em triagem (o cartão da fila usa para o selo "sel").
+  return { abrir, ativoId: () => (modo === 'atd' && el && meus.length && ativo ? ativo.id : null), selecionadaId: () => (selecionada ? selecionada.id : null) };
 })();

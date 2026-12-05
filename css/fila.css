@@ -1,19 +1,23 @@
 /* =====================================================================================
-   fila.css — a fila (gaveta à esquerda), a triagem e o atendimento.
-   A aparência é a de hoje (aparencia/estilo-atual.css), adaptada ao esqueleto novo:
-   a fila é uma gaveta fixa à esquerda, com a tira de números; o conteúdo principal
-   (abas) fica à direita.
+   fila.css — a gaveta da fila (tira, bolha de adicionar, abas, cartões).
+   Aparência igual à de hoje (aparencia/estilo-atual.css): mesmas classes, mesmas cores.
    ===================================================================================== */
 
-/* ---------- A gaveta da fila (sempre presente depois do login) ---------- */
+/* ---------- A gaveta (sempre presente, encolhida é a tira) ---------- */
 aside#filaPainel{position:fixed;left:0;top:66px;bottom:12px;width:66px;z-index:41;padding:0;
   overflow:hidden;border-radius:0 18px 18px 0;background:var(--card);
-  border:1px solid var(--bd);border-left:0;box-shadow:var(--sh);transition:width .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s}
+  border:1px solid var(--bd);border-left:0;box-shadow:var(--sh);
+  transition:width .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s}
 aside#filaPainel .cheia{position:absolute;top:0;left:0;bottom:0;width:min(400px,92vw);padding:14px;
   overflow:hidden;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .15s}
 aside#filaPainel.w-am{border-color:#ecd27a}aside#filaPainel.w-vm{border-color:#e57373}
 
-/* a tira fina (encolhida) com os números: Fila, Triagem, ADM, PSICO, Abertos */
+/* dentro do painel aberto: em cima fica fixo (bolha, abas), só os cartões rolam */
+#ladoFila{display:flex;flex-direction:column;flex:1;min-height:0}
+#ladoFila>*{flex:none}
+#prox{flex:1 1 auto;min-height:0;overflow:auto;margin:0 -4px;padding:0 4px}
+
+/* ---------- a tira fina (encolhida) ---------- */
 #filaTira{position:absolute;top:0;left:0;bottom:0;width:66px;display:flex;flex-direction:column;gap:6px;
   padding:8px 6px;overflow:auto;transition:opacity .12s}
 #filaTira button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -29,69 +33,71 @@ body.drawer aside#filaPainel .cheia{opacity:1;pointer-events:auto;transition:opa
 body.drawer #filaTira{opacity:0;pointer-events:none}
 body.drawer::after{content:'';position:fixed;inset:0;background:rgba(20,30,60,.12);z-index:40;pointer-events:none}
 
-/* botão "Fila" no celular (a tira some) */
+/* botão "Fila" no celular */
 #bFila{display:none;position:fixed;left:0;top:45%;z-index:38;min-height:48px;padding:8px 14px 8px 10px;
   border-radius:0 16px 16px 0;box-shadow:0 6px 18px rgba(0,0,0,.25);align-items:center;gap:6px}
 #bFila.w-am{background:#e0a800}#bFila.w-vm{background:#d64545}
+@media(max-width:600px){aside#filaPainel{width:0;border:0}#bFila{display:flex}body.drawer #bFila{display:none}
+  body #bFila{top:auto;bottom:14px;left:12px;border-radius:16px}}
 
-@media(max-width:600px){aside#filaPainel{width:0;border:0}#bFila{display:flex}body.drawer #bFila{display:none}}
+/* ---------- cabeçalho da gaveta (botões redondos) ---------- */
+.ahd{display:flex;gap:4px;align-items:center;justify-content:space-between}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:3px 13px;border-radius:999px;
+  background:var(--soft);color:var(--pri2);font-size:15px;font-weight:600;border:1px solid #d4e3f8}
+.pill:hover{background:#e0ecfb}
+.pill.ic{display:inline-flex;align-items:center;justify-content:center;width:36px;padding:0;font-size:20px;line-height:1}
 
-/* ---------- dentro da gaveta aberta ---------- */
+/* ---------- bolha de adicionar ---------- */
 .bolha{border-radius:16px;padding:12px;margin:8px 0;background:var(--soft)}
-#ladoMeuAb{cursor:pointer}#ladoMeuAb:hover{background:#e4edfb}
-#ladoFila{display:flex;flex-direction:column;flex:1;min-height:0}
-#ladoFila>*{flex:none}
-#ladoFila .ladoTopo{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-#ladoFila .ladoTopo h2{margin:0;flex:1}
-#ladoFila .ladoFiltros{display:flex;gap:6px;margin:0 0 8px;flex-wrap:wrap}
-#ladoFila .ladoFiltros button{min-height:32px;padding:2px 12px;font-size:13px;background:var(--soft);color:var(--pri2)}
-#ladoFila .ladoFiltros button.on{background:var(--pri);color:#fff}
-#ladoFila #ladoItens{flex:1 1 auto;min-height:0;overflow:auto;margin:0 -4px;padding:0 4px}
-#ladoFila .mais{margin:6px 0 0;padding-top:6px;border-top:1px solid var(--bd)}
-#ladoFila .mais summary{cursor:pointer;font-weight:600;color:var(--mut);font-size:14px;user-select:none}
+.bolAc{display:flex;gap:6px;margin-top:8px}.bolAc button{margin:0;padding-left:8px;padding-right:8px}.bolAc button:first-child{flex:1}
+.bolObs{margin-top:6px}.bolObs summary{cursor:pointer;font-size:.9em;color:var(--mut);user-select:none}.bolObs textarea{margin-top:4px}
 
-/* ---------- números (tiles) ---------- */
-.tiles{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;margin-bottom:10px}
-.tile{background:#f5f6f9;border-radius:14px;padding:8px 12px;text-align:left}
+/* ---------- abas por área ---------- */
+.ptabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0}
+.ptabs .tile{padding:7px 4px;text-align:center;position:relative}
+.ptabs .tile b{font-size:22px}
+
+/* ---------- tiles / números ---------- */
+.tile{background:#f5f6f9;border-radius:14px;padding:8px 12px;text-align:left;cursor:pointer;transition:background .15s}
 .tile b{display:block;font-size:26px;line-height:1.1;letter-spacing:-.02em}
 .tile span{font-size:13px;color:var(--mut);font-weight:600}
-.tile.main b{color:var(--pri2)}
+.tile:hover{background:#eceef3}.tile.on{background:var(--soft);box-shadow:0 0 0 2px var(--pri) inset}
+
+/* ---------- botões de baixo ---------- */
+#bAuto{margin-bottom:6px}
+.bdg{background:var(--pri);color:#fff;border-radius:999px;padding:0 9px;margin-left:6px;font-size:14px}
+.mais{display:flex;justify-content:center;margin:4px 0}
+.mais button{width:100%}
 
 /* ---------- cartão da fila ---------- */
 .cd{border:1px solid var(--bd);border-radius:16px;padding:9px 11px;margin-bottom:8px;background:#fff}
 .cd.sem{border:1px solid #f2b4b0;background:#fff1f0}
 .cd.sel{box-shadow:0 0 0 3px rgba(79,143,230,.35)}
 .cd.arrastando{opacity:.4}.cd.at{background:var(--soft);border-color:#d4e3f8}
+.cd.w1{background:#fff4c9;border-color:#ecd27a}.cd.w2{background:#f5a9a3;border-color:#d64545}
+/* faixa de prioridade no topo do card */
 .cd .prio{display:flex;align-items:center;gap:8px;margin:-9px -11px 7px;padding:4px 11px;
   border-radius:15px 15px 0 0;font-size:12.5px;font-weight:700;letter-spacing:.2px;text-transform:uppercase}
 .prio .pp{flex:1;min-width:0}.prio .pt{opacity:.85;font-weight:600}
 .prio .pe{text-transform:none;white-space:nowrap;background:#fff;color:#111;border:1px solid rgba(0,0,0,.18);
   border-radius:8px;padding:0 7px}
 .prio .pe.am{background:#ffd43b;color:#111}.prio .pe.vm{background:#ff6b6b;color:#111}
-.cd .cdNome{font-weight:700;font-size:16.5px;line-height:1.2;word-break:break-word}
-.cd .cdSub{font-size:13px;color:var(--mut);margin-top:1px}
-.cd .cdAcoes{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.cd .cdAcoes button{margin:0;padding:4px 10px;min-height:32px;font-size:14px}
-.cd .cdAcoes button.cheio{flex:1}
-
-/* ---------- selos ---------- */
-.tg{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;
-  background:#eef0f4;color:#4b4f58;margin:0 3px 3px 0}
-.tg.az{background:var(--soft);color:var(--pri2)}.tg.vd{background:#e2f4ec;color:#1f7a55}
-.tg.am{background:#fff3cd;color:#8a6100}.tg.vm{background:#fdecec;color:#a52a2a}
-.tg.ro{background:#f1e8fa;color:#6a3a96}.tg.psi{background:#f1e8fa;color:#6a3a96}.tg.pf{background:#e2f4ec;color:#1f7a55}
+.prio.p-pf{background:#1f7a55;color:#fff}.prio.p-ag{background:#2f6fc7;color:#fff}
+.prio.p-reu{background:#5e35b1;color:#fff}.prio.p-com{background:rgba(0,0,0,.06);color:var(--mut)}
+.prio.p-sem{background:#fbd5d3;color:#9b2c26}
+.prio.drag{cursor:grab;touch-action:none;user-select:none}.prio .pg{opacity:.7;letter-spacing:-2px}
+/* dentro do card: posição + nome/CPF/selos */
+.top{display:flex;gap:8px;align-items:center}
+.pos{font-size:20px;font-weight:700;color:var(--pri2);min-width:26px;text-align:center}
+.inf{flex:1;min-width:0;cursor:pointer}
+.inf b{display:block;word-break:break-word;font-weight:650}
+.cpfL{display:block;color:var(--mut);font-size:13px}.cpfL.nada{font-style:italic}
+.triL{display:block;color:#8a6100;font-size:12.5px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;align-items:center}
+.stt{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;background:#f3f4f7;color:#3b3e46}
+.bol{width:10px;height:10px;border-radius:50%;display:inline-block;background:#bbb;flex:none}
+.aberto{border-radius:10px;padding:3px 10px;font-size:13.5px;font-weight:600;margin-top:4px;display:inline-block;background:#eef0f4;color:#4b4f58}
+.aberto.am{background:#fff3cd;color:#8a6100}.aberto.vm{background:#fff1f0;color:#a6342d;box-shadow:0 0 0 1px #f2b4b0 inset}
+.drop{height:5px;border-radius:3px;background:var(--pri);margin:-4px 0 4px}
 .ndot{position:absolute;top:6px;right:7px;width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 2px #fff}
 .ndot.am{background:#f6c90e}.ndot.vm{background:#d32f2f}.ndot.rx{background:#7b3fc4}
-
-/* ---------- "em atendimento" na gaveta ---------- */
-.emat{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid var(--bd)}
-.emat:last-child{border-bottom:0}
-.emat .txt{flex:1;min-width:0}.emat .txt b{display:block;font-size:14.5px}
-.emat .txt small{color:var(--mut)}
-
-/* ---------- triagem (ficha no conteúdo) ---------- */
-.ficha{min-width:0}
-.ficha .cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
-.ficha .cab h2{margin:0;flex:1;min-width:200px}
-.ficha h3{margin:16px 0 8px}
-.obsBox{margin-top:6px}

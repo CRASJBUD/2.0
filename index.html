@@ -108,34 +108,37 @@
     </div>
   </header>
 
-  <!-- A gaveta da fila: encolhida é a tira de números; ao abrir, mostra os cartões. -->
+  <!-- A gaveta da fila: encolhida é a tira; ao abrir, mostra a bolha, as abas e os cartões. -->
   <aside id="filaPainel">
-    <div id="filaTira">
-      <button type="button" id="fTiraFila" title="Fila"><b>0</b><span>Fila</span></button>
-      <button type="button" id="fTiraTri" title="Sem triagem"><b>0</b><span>Tri.</span></button>
-      <button type="button" id="fTiraAdm" title="Administrativo"><b>0</b><span>Adm.</span></button>
-      <button type="button" id="fTiraPsi" title="Psicossocial"><b>0</b><span>Psico.</span></button>
-      <button type="button" id="fTiraAb" title="Em atendimento"><b>0</b><span>Abert.</span></button>
-    </div>
+    <div id="filaTira"></div>
     <div class="cheia">
       <div id="ladoFila">
-        <div class="ladoTopo">
-          <h2>Fila de hoje</h2>
-          <button type="button" class="sec sm" id="ladoRest" title="Voltar à ordem automática">Restaurar</button>
-          <button type="button" class="sm" id="ladoAdd">+ Adicionar</button>
+        <div class="ahd">
+          <!-- Reunião (parte futura): escondido -->
+          <button type="button" class="pill hide" id="bReu" title="Reunião (parte futura)">Reunião</button>
+          <span style="flex:1"></span>
+          <button type="button" class="pill ic" id="bAdd" title="Adicionar nome à fila">＋</button>
+          <button type="button" class="pill ic" id="bAtu" title="Atualizar">⟳</button>
         </div>
-        <div class="bolha hide" id="ladoMeuAb" title="Continuar o atendimento"><b></b></div>
-        <div class="ladoFiltros" id="ladoFiltros">
-          <button type="button" data-f="todos">Todos</button>
-          <button type="button" data-f="adm">ADM</button>
-          <button type="button" data-f="psico">PSICO</button>
-          <button type="button" data-f="sem">Sem triagem</button>
+        <div id="bolha" class="bolha hide">
+          <label for="cpf">CPF</label>
+          <input id="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00">
+          <label for="nome">Nome <small style="font-weight:400">(vem sozinho pelo CPF; sem CPF, digite)</small></label>
+          <input id="nome">
+          <div id="cpfH" class="sub"></div>
+          <label for="ncl">Classificação <small style="font-weight:400">(se escolher, já entra triado)</small></label>
+          <select id="ncl"><option value="">— triagem depois —</option></select>
+          <details class="bolObs" id="nobsD"><summary>Observação <small style="font-weight:400">(opcional)</small></summary><textarea id="nobs" rows="2" maxlength="1500"></textarea></details>
+          <div class="bolAc">
+            <button type="button" id="bColocar">Colocar na fila</button>
+            <button type="button" class="sec" id="bAtender" title="Coloca na fila e já abre o atendimento com você">Atender</button>
+            <button type="button" class="amarelo" id="bOrient" title="Era só orientação: registra como ORIENTAÇÕES TRIAGEM sem passar pela fila">Orientação</button>
+          </div>
         </div>
-        <div id="ladoItens"></div>
-        <details class="mais">
-          <summary id="abTit">Em atendimento (0)</summary>
-          <div id="abLista"></div>
-        </details>
+        <div class="ptabs" id="ptabs"></div>
+        <button type="button" class="sec sm hide" id="bAuto">Voltar à ordem automática</button>
+        <div id="prox"></div>
+        <div class="mais"><button type="button" class="sec" id="bLista">＋</button></div>
       </div>
     </div>
   </aside>

@@ -4,7 +4,6 @@
    ===================================================================================== */
 const Login = (() => {
   const $ = id => document.getElementById(id);
-  const TEMAS = { '': 'Claro', 'dark': 'Escuro', 't-sepia': 'Sépia', 't-rose': 'Rosé', 't-descanso': 'Descanso' };
   let ctx = null; // o que veio do banco no entrar(): { usuario, config, hoje }
 
   // ---------- utilidades ----------
@@ -23,14 +22,8 @@ const Login = (() => {
     ['fEntrar', 'fTrocar', 'fEsqueci'].forEach(f => $(f).classList.toggle('hide', f !== id));
   }
 
-  // ---------- tema ----------
-  function temaGuardado() { try { return localStorage.getItem('cras_tema') || ''; } catch (e) { return ''; } }
-  function aplicaTema(t) {
-    t = Object.prototype.hasOwnProperty.call(TEMAS, t) ? t : '';
-    document.documentElement.className = t;
-    try { localStorage.setItem('cras_tema', t); } catch (e) { }
-    if ($('selTema')) $('selTema').value = t;
-  }
+  // ---------- tema (o seletor em barrinha fica no menu da conta; aqui só se aplica) ----------
+  function aplicaTema(t) { Tema.aplica(t); }
 
   // ---------- bloqueio só na tela depois de muitos erros (o limite de verdade é o do Supabase) ----------
   function chaveTent(l) { return 'cras_tent_' + String(l).trim().toLowerCase(); }
@@ -107,6 +100,7 @@ const Login = (() => {
   function voltaLogin(m, tipo) {
     ctx = null;
     if (typeof Fila !== 'undefined') Fila.parar();
+    if (typeof Topo !== 'undefined') Topo.menuFecha();
     $('telaApp').classList.add('hide');
     $('telaLogin').classList.remove('hide');
     mostraForm('fEntrar');
@@ -183,32 +177,22 @@ const Login = (() => {
     const u = ctx.usuario;
     $('telaLogin').classList.add('hide');
     $('telaApp').classList.remove('hide');
-    $('quem').textContent = u.nome + ' · ' + u.perfil + (u.nivel !== 'NORMAL' ? ' · ' + u.nivel : '');
-    $('selTema').value = temaGuardado();
     App.abrir(ctx);
+    if (typeof Topo !== 'undefined') { Topo.desenhaConta(u); Topo.iniciar(); }
     if (typeof Fila !== 'undefined') Fila.iniciar();
-  }
-  async function aoMudarTema() {
-    const t = $('selTema').value;
-    aplicaTema(t);
-    // Guarda no banco para valer em qualquer computador. Se falhar, fica só neste navegador (não é grave).
-    try { await BD.rpc('minhas_preferencias', { p: { tema: t } }); } catch (e) { }
   }
 
   // ---------- começo ----------
   async function iniciar() {
     Marca.desenhar();
     $('versao').textContent = 'versão ' + CFG.VERSAO;
-    $('selTema').innerHTML = Object.keys(TEMAS).map(k => '<option value="' + k + '">' + TEMAS[k] + '</option>').join('');
-    aplicaTema(temaGuardado());
+    aplicaTema(Tema.atual());
 
     $('fEntrar').addEventListener('submit', aoEntrar);
     $('fTrocar').addEventListener('submit', aoTrocar);
     $('fEsqueci').addEventListener('submit', aoEsqueci);
     $('bEsqueci').addEventListener('click', abreEsqueci);
     $('bVoltar').addEventListener('click', () => voltaLogin(''));
-    $('selTema').addEventListener('change', aoMudarTema);
-    $('bSenha').addEventListener('click', () => Conta.trocarSenha());
     document.querySelectorAll('[data-sair]').forEach(b => b.addEventListener('click', sair));
     // Botão "mostrar/esconder" a senha.
     document.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => {

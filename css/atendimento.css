@@ -48,6 +48,15 @@ button.vermelho:hover{background:#a51f1f}button.amarelo:hover{background:#e0b300
 /* aviso "feito" (certidão selecionada para entrega) */
 .feito{display:inline-block;margin-top:6px;font-size:13.5px;font-weight:600;color:#1f7a55}
 
+/* caixa de aviso dentro do pedido (ex.: "Este CPF já consta na UNIPESSOAL") */
+.pr{border:1px solid var(--bd);border-radius:12px;padding:9px 12px;margin:6px 0;background:#fafafb}
+.pr.f{border-color:#a9dcc0;background:#eaf7f0}
+
+/* tabela de membros da Averiguação (membros 2 a 6) */
+.ctab{width:100%;border-collapse:collapse;font-size:14px}
+.ctab td,.ctab th{padding:2px 3px;text-align:left;vertical-align:top}
+.ctab input,.ctab select{margin:2px 0;padding:7px 8px;font-size:14px}
+
 /* rodinha de "buscando…" */
 .spin{display:inline-block;width:13px;height:13px;margin-right:7px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gira .7s linear infinite;opacity:.8}
 @keyframes gira{to{transform:rotate(360deg)}}

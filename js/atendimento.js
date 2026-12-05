@@ -169,7 +169,10 @@ const Atendimento = (() => {
     let h = '<div class="row demL"><b class="dn" title="Demanda ' + (i + 1) + '">' + (i + 1) + 'º</b>' +
       '<select id="dem' + i + '" data-i="' + i + '" aria-label="Demanda ' + (i + 1) + '"><option value="">— nenhuma —</option>' +
       lista.map(d => '<option value="' + d.id + '"' + (id === d.id ? ' selected' : '') + '>' + e(d.nome) + '</option>').join('') +
-      '</select></div>';
+      '</select>' +
+      // 📄 Consulta Unipessoal: parte 3 (formulário) — escondido até existir
+      (m && m.destino === 'UNI' ? '<button type="button" class="sec sm hide" title="Opcional: abre a Consulta Unipessoal (parte 3)">📄 Consulta Unipessoal</button>' : '') +
+      '</div>';
     if (m && m.so_observacao && m.destino !== 'ENTREGA_CERT')
       h += '<div class="sub">Só gera o documento: não entra nas colunas de demanda do registro, vai para a descrição.</div>';
     if (m && m.destino === 'ENTREGA_CERT')
@@ -213,23 +216,66 @@ const Atendimento = (() => {
     return '';
   }
 
+  // As listas da Unipessoal vêm da configuração (parte futura). Enquanto não chegam, ficam
+  // vazias: a pessoa digita o valor, que entra no topo da lista (não invento valores).
+  const UNI_LISTAS = { BAIRROS: [], SETOR: [], SITUACAO: [], ATUALIZACAO: [], MOTIVO: [], STATUS: ['REABERTO'] };
+  const UNI_PAR = []; // parentescos (datalist dos membros) — parte futura
+
+  // Select com "—" no topo; um valor digitado que não está na lista entra no topo dela.
+  // Enquanto a lista estiver vazia (ainda não vem da configuração), vira um campo de texto:
+  // um select só com "—" não deixaria preencher nada.
+  function selHtml(i, k, lista) {
+    const ex = estado.ex[i] || (estado.ex[i] = {});
+    if (!lista.length) return '<input data-i="' + i + '" data-k="' + k + '" value="' + e(ex[k] || '') + '">';
+    const arr = (ex[k] && lista.indexOf(ex[k]) < 0) ? [ex[k]].concat(lista) : lista;
+    return '<select data-i="' + i + '" data-k="' + k + '"><option value="">—</option>' +
+      arr.map(v => '<option value="' + e(v) + '"' + (ex[k] === v ? ' selected' : '') + '>' + e(v) + '</option>').join('') + '</select>';
+  }
+
   function exUniHtml(i, m) {
     const ex = estado.ex[i] || (estado.ex[i] = {});
     const av = ex.aba === 'AVER', nAba = av ? 'AVERIGUAÇÃO' : 'UNIPESSOAL';
     const t = (k, l, at) => '<div><label>' + l + '</label><input data-i="' + i + '" data-k="' + k + '" value="' + e(ex[k] || '') + '" ' + (at || '') + '></div>';
+    const sl = (k, l, lista) => '<div><label>' + l + '</label>' + selHtml(i, k, lista) + '</div>';
+
+    // "já consta na UNIPESSOAL": parte 8 (uniConsultarCpf). Enquanto não existe, fica vazio —
+    // o pedido é só digitado. O quadro fica pronto para quando a consulta chegar.
+    let ja = '';
+    if (ex.jaConsta) {
+      ja = '<div class="pr"><b>Este CPF já consta na ' + nAba + '</b> (linha ' + e(ex.jaConsta.linha) + ') · status atual: <b>' + e(ex.jaConsta.status || 'sem status') + '</b>' +
+        (ex.jaConsta.atualizacao ? ' · última atualização ' + e(ex.jaConsta.atualizacao) : '') + '.<br>' +
+        '<small>Nenhuma linha nova será criada: a existente é atualizada com os dados abaixo.</small></div>' +
+        '<div class="g2">' + sl('statusExistente', 'Novo status da linha', UNI_LISTAS.STATUS) + '</div>';
+    }
+
+    // só na Averiguação: a coluna AB e a tabela de membros 2 a 6.
+    const abSel = av ? '<div><label>Averiguação / Revisão (coluna AB)</label><input data-i="' + i + '" data-k="tipoAver" value="' + e(ex.tipoAver || '') + '"></div>' : '';
+    const mb = ex.membros = ex.membros || [{}, {}, {}, {}, {}];
+    const mbH = av ? '<h3 style="margin:10px 0 4px">Outros moradores (membros 2 a 6)</h3><div style="overflow:auto"><table class="ctab"><tr><th>Nº</th><th>Nome</th><th style="width:110px">Nascimento</th><th style="width:130px">CPF</th><th style="width:120px">Parentesco</th></tr>' +
+      mb.map((x, k) => '<tr><td>' + (k + 2) + '</td>' +
+        '<td><input data-i="' + i + '" data-mem="' + k + '" data-k="nome" value="' + e(x.nome || '') + '"></td>' +
+        '<td><input data-i="' + i + '" data-mem="' + k + '" data-k="nasc" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="' + e(x.nasc || '') + '"></td>' +
+        '<td><input data-i="' + i + '" data-mem="' + k + '" data-k="cpf" inputmode="numeric" maxlength="14" value="' + e(x.cpf || '') + '"></td>' +
+        '<td><input data-i="' + i + '" data-mem="' + k + '" data-k="par" list="dl_uniPar" value="' + e(x.par || '') + '"></td></tr>').join('') +
+      '</table></div><datalist id="dl_uniPar">' + UNI_PAR.map(p => '<option value="' + e(p) + '">').join('') + '</datalist>' : '';
+
     return '<div class="ex">' +
       '<div class="row"><b>Entrevista domiciliar ' + nAba + '</b>' +
       '<button type="button" class="' + (av ? 'sec' : '') + ' sm" data-uniaba="' + i + '" data-aba="UNI" title="Onde o pedido vai ser gravado">Unipessoal</button>' +
-      '<button type="button" class="' + (av ? '' : 'sec') + ' sm" data-uniaba="' + i + '" data-aba="AVER" title="Onde o pedido vai ser gravado">Averiguação</button></div>' +
+      '<button type="button" class="' + (av ? '' : 'sec') + ' sm" data-uniaba="' + i + '" data-aba="AVER" title="Onde o pedido vai ser gravado">Averiguação</button>' +
+      // 📎 Documentos: parte futura (escondido)
+      '</div>' +
+      ja +
       '<div class="g2">' +
       t('nome', 'Nome *') + t('cpf', 'CPF *', 'inputmode="numeric" maxlength="14"') +
       t('mae', 'Nome da mãe') + t('nasc', 'Data de nascimento', 'inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa"') +
       t('tel', 'Telefone', 'inputmode="tel" maxlength="15" placeholder="(00) 00000-0000"') + t('rua', 'Rua / logradouro') +
       t('num', 'Número', 'maxlength="12"') + t('comp', 'Complemento') +
-      t('bairro', 'Bairro') + t('setor', 'Setor responsável') +
-      t('situacao', 'Situação do benefício') + t('atualizacao', 'Atualização / inclusão') +
-      t('motivo', 'Motivo da atualização / inclusão') + t('motivacao', 'Motivação') +
-      '</div></div>';
+      sl('bairro', 'Bairro', UNI_LISTAS.BAIRROS) + sl('setor', 'Setor responsável', UNI_LISTAS.SETOR) +
+      sl('situacao', 'Situação do benefício', UNI_LISTAS.SITUACAO) + sl('atualizacao', 'Atualização / inclusão', UNI_LISTAS.ATUALIZACAO) +
+      sl('motivo', 'Motivo da atualização / inclusão', UNI_LISTAS.MOTIVO) + t('motivacao', 'Motivação') +
+      abSel +
+      '</div>' + mbH + '</div>';
   }
 
   function uniAba(i, k) {
@@ -296,6 +342,17 @@ const Atendimento = (() => {
   function campoMudou(t) {
     const i = Number(t.dataset.i), k = t.dataset.k;
     const ex = estado.ex[i] || (estado.ex[i] = {});
+    // Campo da tabela de membros (Averiguação): vai para ex.membros[mem][k].
+    if (t.dataset.mem !== undefined) {
+      const mem = Number(t.dataset.mem);
+      ex.membros = ex.membros || [{}, {}, {}, {}, {}];
+      const mm = ex.membros[mem] || (ex.membros[mem] = {});
+      if (k === 'cpf') t.value = maskCpf(t.value);
+      else if (k === 'nasc') t.value = maskData(t.value);
+      mm[k] = t.value;
+      gravarDepois();
+      return;
+    }
     if (k === 'cpf') t.value = maskCpf(t.value);
     else if (k === 'tel' || k === 'telefone') t.value = maskTel(t.value);
     else if (k === 'nasc') t.value = maskData(t.value);
